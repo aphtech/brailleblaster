@@ -19,6 +19,7 @@ import org.brailleblaster.BBIni
 import org.brailleblaster.archiver2.Archiver2
 import org.brailleblaster.archiver2.LegacyImports
 import org.brailleblaster.bbx.legacy.LegacyImportReport
+import org.brailleblaster.util.Headless
 import org.brailleblaster.utils.localization.LocaleHandler.Companion.getDefault
 import org.eclipse.swt.SWT
 import org.eclipse.swt.widgets.MessageBox
@@ -37,7 +38,7 @@ object LegacyImportNotice {
         val report = LegacyImports.takeReport(archiver) ?: return
         val message = message(report)
         log.info("Opened converted document {}: {}", archiver.importedFrom, message)
-        if (shell == null || shell.isDisposed || BBIni.debugging) {
+        if (Headless.active || shell == null || shell.isDisposed || BBIni.debugging) {
             return
         }
         MessageBox(shell, SWT.ICON_INFORMATION or SWT.OK).apply {
