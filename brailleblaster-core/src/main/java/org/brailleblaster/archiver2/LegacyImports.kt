@@ -15,6 +15,7 @@
  */
 package org.brailleblaster.archiver2
 
+import org.brailleblaster.BBIni
 import org.brailleblaster.bbx.legacy.LegacyImportReport
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -31,6 +32,17 @@ import kotlin.io.path.nameWithoutExtension
 object LegacyImports {
     private val reports: MutableMap<Archiver2, LegacyImportReport> =
         Collections.synchronizedMap(WeakHashMap())
+
+    /**
+     * True for the templates BrailleBlaster ships in `programData/xmlTemplates`, such as the blank
+     * document opened at startup. They are never treated as files from an older release, even
+     * though their stored format version is old, so opening them shows no conversion notice.
+     */
+    fun isBundledTemplate(file: Path): Boolean =
+        runCatching {
+            val templates = BBIni.programDataPath.resolve("xmlTemplates").toAbsolutePath().normalize()
+            file.toAbsolutePath().normalize().parent == templates
+        }.getOrDefault(false)
 
     /** Suggested Save As name for a converted file: `<name> (converted).bbz`. */
     fun convertedName(original: Path): Path = Paths.get("${original.nameWithoutExtension} (converted).bbz")

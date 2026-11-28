@@ -254,6 +254,7 @@ class BBZArchiver(
                 }
                 // Files from BrailleBlaster 1.x are upgraded; current files are loaded unchanged
                 val legacyVersion = LegacyFormat.legacyBbxVersion(bbxDocument)
+                    ?.takeUnless { LegacyImports.isBundledTemplate(file) }
                 BBZArchiver(
                     file,
                     zipFS,

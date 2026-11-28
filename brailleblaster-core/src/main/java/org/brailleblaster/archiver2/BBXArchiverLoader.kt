@@ -35,6 +35,7 @@ class BBXArchiverLoader : ArchiverFactory.FileLoader {
             log.debug("Detected BBX")
             // Files from BrailleBlaster 1.x are upgraded; current files are loaded unchanged
             val legacyReport = LegacyFormat.legacyBbxVersion(fileData.doc)
+                ?.takeUnless { LegacyImports.isBundledTemplate(file) }
                 ?.let { LegacyBbxUpgrader.upgrade(fileData.doc, it) }
             val arch: Archiver2 = BBZArchiver.createImportedBBZ(
                 file,
