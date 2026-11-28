@@ -24,10 +24,10 @@ import org.brailleblaster.utd.TextSpan
 import org.brailleblaster.utd.exceptions.UTDTranslateException
 import org.brailleblaster.utd.properties.BrailleTableType
 import org.brailleblaster.utd.properties.UTDElements
-import org.brailleblaster.utils.braille.BrailleUnicodeConverter
 import org.brailleblaster.utd.utils.TextTranslator
 import org.brailleblaster.utd.utils.TextTranslator.translateTextWithEmpArray
 import org.brailleblaster.utd.utils.getAssociatedBrlElement
+import org.brailleblaster.utils.braille.BrailleUnicodeConverter
 import org.brailleblaster.utils.xml.UTD_NS
 import org.mwhapples.jlouis.Louis
 import org.slf4j.LoggerFactory
@@ -117,20 +117,24 @@ open class GenericBlockAction : GenericAction(), IBlockAction {
 
             emphasisList.addAll(generateSequence { value }.take(input.text.length))
         }
-        val emphasisArr = (listOf(0) + emphasisList.map {it.toInt() } + 0).windowed(3, step = 1).mapIndexed { index, (prev, cur, next) ->
+        val emphasisArr = sequence {
+            yield(0)
+            yieldAll(emphasisList.map { it.toInt() })
+            yield(0)
+        }.windowed(3, step = 1).mapIndexed { index, (prev, cur, next) ->
             var emphVal = cur
             // Unicode's characters not valid for ASCII Braille should never be used with NO_TRANSLATE
-            // Assume that these unicode characters are not to have the NO_TRANSLATE typeform applied
+            // Assume that these Unicode characters are not to have the NO_TRANSLATE typeform applied
             val curCodePoint = translateText.codePointAt(index)
             if (ASCII_BRL_CHARS!!.indexOf(curCodePoint.toChar()) < 0) {
-                emphVal =(emphVal - (emphVal and Louis.TypeForms.NO_TRANSLATE.toInt()))
+                emphVal = (emphVal - (emphVal and Louis.TypeForms.NO_TRANSLATE.toInt()))
             }
             // TN symbols go outside emphasis when they are at the start or end of emphasis.
             if (curCodePoint == 0xf000 || curCodePoint == 0xf001) {
                 emphVal = emphVal and prev and next
             }
             emphVal.toShort()
-        }.toShortArray()
+        }.toList().toShortArray()
         var wordFlag = false
         var puncFlag = false
         var puncStart = 0
@@ -203,7 +207,11 @@ open class GenericBlockAction : GenericAction(), IBlockAction {
             }.drop(1).map { it.second }.toList()
 
         val before = joined(-1).reversed()
-        val run = before + own + joined(1)
+        val run = buildList {
+            addAll(before)
+            add(own)
+            addAll(joined(1))
+        }.toList()
         if (run.size == 1) return false
 
         // The typeforms carried over each joint, which the spaces around it take too
