@@ -33,6 +33,7 @@ import org.brailleblaster.utils.BBData.userDataPath
 import org.brailleblaster.utils.braille.singleThreadedMathCAT
 import org.brailleblaster.wordprocessor.WPManager
 import org.eclipse.jface.dialogs.MessageDialog
+import org.brailleblaster.util.ui.LegacyImportNotice
 import picocli.CommandLine
 import java.io.File
 import java.net.URLClassLoader
@@ -72,6 +73,7 @@ object Main {
         inputPath: Path?,
         debugArgs: List<String> = listOf(),
         brailleProfile: String? = null,
+        showConversionNotice: Boolean = true,
         action: (WPManager) -> Int
     ): Int {
         var startupExitCode = 0
@@ -95,6 +97,7 @@ object Main {
                 }
                 UTDManager.startupBrailleStandardOverride = brailleProfile
             }
+            LegacyImportNotice.enabled = showConversionNotice
             if (System.getProperty("dumpClassPath", "false") == "true") {
                 dumpClassLoader(ClassLoader.getSystemClassLoader())
                 //Handle maven-wrapper and presumably other IDE loaders
@@ -159,6 +162,7 @@ object Main {
             startupExitCode = 1
         } finally {
             UTDManager.startupBrailleStandardOverride = null
+            LegacyImportNotice.enabled = true
             ZipHandles.closeAll()
         }
         return startupExitCode
