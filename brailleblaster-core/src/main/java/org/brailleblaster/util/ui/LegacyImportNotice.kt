@@ -19,6 +19,7 @@ import org.brailleblaster.BBIni
 import org.brailleblaster.archiver2.Archiver2
 import org.brailleblaster.archiver2.LegacyImports
 import org.brailleblaster.bbx.legacy.LegacyImportReport
+import org.brailleblaster.util.Headless
 import org.brailleblaster.utils.localization.LocaleHandler.Companion.getDefault
 import org.eclipse.swt.SWT
 import org.eclipse.swt.widgets.MessageBox
@@ -32,20 +33,12 @@ import org.slf4j.LoggerFactory
 object LegacyImportNotice {
     private val log = LoggerFactory.getLogger(LegacyImportNotice::class.java)
 
-    /**
-     * False while a command line export runs: the file is converted the same way, but the notice
-     * is only logged so the export never waits on a dialog.
-     */
-    @Volatile
-    @JvmStatic
-    var enabled: Boolean = true
-
     @JvmStatic
     fun showIfConverted(shell: Shell?, archiver: Archiver2) {
         val report = LegacyImports.takeReport(archiver) ?: return
         val message = message(report)
         log.info("Opened converted document {}: {}", archiver.importedFrom, message)
-        if (!enabled || shell == null || shell.isDisposed || BBIni.debugging) {
+        if (Headless.active || shell == null || shell.isDisposed || BBIni.debugging) {
             return
         }
         MessageBox(shell, SWT.ICON_INFORMATION or SWT.OK).apply {

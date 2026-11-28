@@ -434,13 +434,14 @@ public class Manager extends Controller {
         boolean cancel = false;
         // Issue #4321: Prompt user if they deleted the origional file
         if (!BBIni.getDebugging() && (isDocumentEdited() || !Files.exists(getArchiver().getPath()))) {
-            YesNoChoice ync = new YesNoChoice(localeHandler.get("hasChanged"), true);
+            // A command line export never saves over the file it read
+            int choice = Headless.getActive() ? SWT.NO : new YesNoChoice(localeHandler.get("hasChanged"), true).getResult();
 
-            if (ync.getResult() == SWT.YES) {
+            if (choice == SWT.YES) {
                 cancel = !FileModule.Companion.fileSave(this);
                 // myArchiverRecoverThread.removeFile(pathToRemove);
                 pressNo = false;
-            } else if (ync.getResult() == SWT.CANCEL) {
+            } else if (choice == SWT.CANCEL) {
                 cancel = true;
                 pressNo = false;
             }
@@ -457,7 +458,9 @@ public class Manager extends Controller {
         if (!cancel) {
             closeThreads();
 
-            viewManager.saveScreenProperties();
+            if (!Headless.getActive()) {
+                viewManager.saveScreenProperties();
+            }
             // remove listener before you build toolbar again
             if (getWpManager().getCurrentPerspective().getKeyListener() != null) {
                 text.getView().removeVerifyKeyListener(getWpManager().getCurrentPerspective().getKeyListener());
@@ -661,7 +664,10 @@ public class Manager extends Controller {
     public void waitForFormatting(boolean updateMapList) {
         logger.debug("Enter waitForFormatting. Busy? {}", reformatter.busy);
         try {
-            if (reformatter.busy) {
+            if (reformatter.busy && Headless.getActive()) {
+                finishFormattingLatch.await();
+                finishFormattingLatch = new CountDownLatch(1);
+            } else if (reformatter.busy) {
                 text.removeFocusListener();
                 Shell working = new Shell(Display.getCurrent(), SWT.TITLE | SWT.BORDER | SWT.ON_TOP);
                 working.setLayout(new GridLayout(1, false));

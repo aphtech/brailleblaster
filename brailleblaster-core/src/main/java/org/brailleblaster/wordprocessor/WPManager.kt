@@ -38,6 +38,7 @@ import org.brailleblaster.perspectives.mvc.modules.misc.ToggleViewsModule
 import org.brailleblaster.printers.PrintPreview
 import org.brailleblaster.usage.SimpleUsageManager
 import org.brailleblaster.usage.UsageManager
+import org.brailleblaster.util.Headless
 import org.brailleblaster.util.LINE_BREAK
 import org.brailleblaster.util.Notify.showException
 import org.brailleblaster.util.Notify.showMessage
@@ -199,7 +200,11 @@ class WPManager private constructor(val usageManager: UsageManager) {
 		Issue #6458: open() *MUST* be followed by closing the spash screen.
 		Maybe SWT does some AWT/Swing handling?
 		*/
-        shell.open()
+        // A command line export builds the same window so the document formats as in the editor,
+        // but never shows it
+        if (!Headless.active) {
+            shell.open()
+        }
         // User sees a window, can close splash screen now
         val splash = SplashScreen.getSplashScreen()
         splash?.close()
@@ -224,7 +229,8 @@ class WPManager private constructor(val usageManager: UsageManager) {
 
         //auto save dialog
         val recentSaves = recentSaves
-        if (!BBIni.debugging && recentSaves.isNotEmpty() && Path(BBIni.autoSaveCrashPath).exists()) {
+        // Left for the next time the editor starts when exporting from the command line
+        if (!BBIni.debugging && !Headless.active && recentSaves.isNotEmpty() && Path(BBIni.autoSaveCrashPath).exists()) {
             showAutoSaveDialog(recentSaves)
             try {
                 Files.deleteIfExists(Paths.get(BBIni.autoSaveCrashPath))

@@ -20,6 +20,7 @@ import org.brailleblaster.archiver2.ZipHandles
 import org.brailleblaster.cli.ExportCommand
 import org.brailleblaster.cli.MainCommand
 import org.brailleblaster.exceptions.BBNotifyException
+import org.brailleblaster.firstrun.isLicenseAccepted
 import org.brailleblaster.firstrun.runFirstRunWizard
 import org.brailleblaster.logging.initLogback
 import org.brailleblaster.logging.preLog
@@ -33,7 +34,6 @@ import org.brailleblaster.utils.BBData.userDataPath
 import org.brailleblaster.utils.braille.singleThreadedMathCAT
 import org.brailleblaster.wordprocessor.WPManager
 import org.eclipse.jface.dialogs.MessageDialog
-import org.brailleblaster.util.ui.LegacyImportNotice
 import picocli.CommandLine
 import java.io.File
 import java.net.URLClassLoader
@@ -73,7 +73,7 @@ object Main {
         inputPath: Path?,
         debugArgs: List<String> = listOf(),
         brailleProfile: String? = null,
-        showConversionNotice: Boolean = true,
+        headless: Boolean = false,
         action: (WPManager) -> Int
     ): Int {
         var startupExitCode = 0
@@ -81,6 +81,7 @@ object Main {
             val startupFileOpenError = inputPath?.let { validateStartupFile(it) }
             val fileToOpen: Path? = if (startupFileOpenError == null) inputPath else null
 
+            Headless.active = headless
             initBB(debugArgs)
             if (brailleProfile != null) {
                 val profileFile = BBIni.loadAutoProgramDataFileOrNull(
@@ -97,7 +98,6 @@ object Main {
                 }
                 UTDManager.startupBrailleStandardOverride = brailleProfile
             }
-            LegacyImportNotice.enabled = showConversionNotice
             if (System.getProperty("dumpClassPath", "false") == "true") {
                 dumpClassLoader(ClassLoader.getSystemClassLoader())
                 //Handle maven-wrapper and presumably other IDE loaders
@@ -108,7 +108,11 @@ object Main {
             createDefaultBBUsageManager().use { usageManager ->
                 // Need to get the display to ensure initialised before the FirstRunWizard
                 WPManager.display
-                if (runFirstRunWizard(usageManager = usageManager, userSettings = BBIni.propertyFileManager)) {
+                val canStart = canStart(headless, usageManager)
+                if (!canStart && headless) {
+                    startupExitCode = 1
+                }
+                if (canStart) {
                     val runId = UUID.randomUUID()
                     usageManager.logger.log(UsageRecord(tool = BB_TOOL, event = "product", message = Project.BB.displayName))
                     usageManager.logger.log(
@@ -162,7 +166,7 @@ object Main {
             startupExitCode = 1
         } finally {
             UTDManager.startupBrailleStandardOverride = null
-            LegacyImportNotice.enabled = true
+            Headless.active = false
             ZipHandles.closeAll()
         }
         return startupExitCode
@@ -190,7 +194,24 @@ object Main {
         }
     }
 
+    /**
+     * The first run wizard needs a window, so a headless start skips it. It still refuses to run
+     * until the licence has been accepted in the editor.
+     */
+    private fun canStart(headless: Boolean, usageManager: UsageManager): Boolean = when {
+        !headless -> runFirstRunWizard(usageManager = usageManager, userSettings = BBIni.propertyFileManager)
+        isLicenseAccepted(BBIni.propertyFileManager) -> true
+        else -> {
+            println("Start ${AppProperties.displayName} once and accept the licence before exporting from the command line.")
+            false
+        }
+    }
+
     private fun showFileOpenErrorDialog(message: String): Boolean {
+        if (Headless.active) {
+            println(message)
+            return false
+        }
         val dialog = MessageDialog(
             WPManager.display.activeShell,
             "Unable to Open File",
