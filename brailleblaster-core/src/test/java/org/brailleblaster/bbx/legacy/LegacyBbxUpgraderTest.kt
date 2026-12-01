@@ -25,6 +25,7 @@ import org.brailleblaster.bbx.legacy.LegacyTestSupport.structure
 import org.brailleblaster.bbx.legacy.LegacyTestSupport.toBrf
 import org.brailleblaster.bbx.legacy.LegacyTestSupport.words
 import org.brailleblaster.utd.internal.xml.FastXPath
+import org.brailleblaster.utils.xml.UTD_NS
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -91,6 +92,34 @@ class LegacyBbxUpgraderTest {
     private fun images(doc: nu.xom.Document) = FastXPath.descendant(doc)
         .filterIsInstance<nu.xom.Element>().filter { BBX.SPAN.IMAGE.isA(it) }
         .map { it.getAttributeValue("source", org.brailleblaster.utils.xml.BB_NS) }.toList()
+
+    /**
+     * The editor cannot show text outside a block; text there (left by indenting a file) made
+     * opening fail with "Unable to open the specified file". Indentation inside blocks must not
+     * show up as line breaks either.
+     */
+    @Test(dataProvider = "legacyFiles")
+    fun noIndentationLeftAfterUpgrade(file: Path) {
+        val doc = upgraded(file)
+        val texts = FastXPath.descendant(doc.rootElement).filterIsInstance<nu.xom.Text>()
+            .filter { text -> ancestors(text).none { it.namespaceURI == UTD_NS || it.localName == "head" } }
+            .toList()
+        val outsideBlocks = texts.filter { text -> ancestors(text).none { BBX.BLOCK.isA(it) } }
+        assertTrue(outsideBlocks.isEmpty(), "Text outside blocks in $file: ${outsideBlocks.map { it.value }}")
+        val withLineBreaks = texts.filter { text -> text.value.any { it == '\n' || it == '\r' } }
+        assertTrue(withLineBreaks.isEmpty(), "Line breaks in text in $file: ${withLineBreaks.map { it.value }}")
+    }
+
+    @Test
+    fun indentedFileKeepsSpacesBetweenWords() {
+        val doc = upgraded(V1X.resolve("documents/v2_ProseWithLineNumbers.bbx"))
+        val text = BBX.getRoot(doc).value
+        assertTrue(text.contains("Short Story by Theodore Taylor"), text)
+        assertTrue(text.contains("always a good"), text)
+    }
+
+    private fun ancestors(text: nu.xom.Text) =
+        generateSequence(text.parent as? nu.xom.Element) { it.parent as? nu.xom.Element }
 
     @Test
     fun tabsBecomeSpaces() {
