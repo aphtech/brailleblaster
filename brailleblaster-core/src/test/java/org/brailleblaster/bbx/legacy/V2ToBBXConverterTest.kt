@@ -29,6 +29,7 @@ import org.brailleblaster.utd.config.DocumentUTDConfig
 import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.properties.EmphasisType
 import org.brailleblaster.utils.xml.BB_NS
+import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.utils.xml.MATHML_NS
 import org.brailleblaster.utils.xml.UTD_NS
 import org.testng.Assert.assertEquals
@@ -218,6 +219,8 @@ class V2ToBBXConverterTest {
         val math = elements(doc).single { BBX.INLINE.MATHML.isA(it) }
         assertEquals(math.childElements[0].localName, "math")
         assertEquals(math.childElements[0].namespaceURI, MATHML_NS)
+        assertEquals(MathModuleUtils.getMathText(math.childElements[0]), "x=2",
+            "the print view shows math by its AsciiMath alttext, so it must be set")
 
         assertTrue(bodyTextBlocks(doc).any { it.value == "12" } && bodyTextBlocks(doc).any { it.value == "+ 3" },
             "spatial math lines kept as Body Text")
