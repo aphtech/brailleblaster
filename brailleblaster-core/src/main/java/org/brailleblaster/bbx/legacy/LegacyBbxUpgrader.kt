@@ -17,6 +17,7 @@ package org.brailleblaster.bbx.legacy
 
 import nu.xom.Document
 import nu.xom.Element
+import nu.xom.Text
 import org.brailleblaster.BBIni
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.bbx.BBXValidator
@@ -32,6 +33,7 @@ import org.brailleblaster.utd.exceptions.NodeException
 import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.internal.xml.XMLHandler
 import org.brailleblaster.utils.xml.BB_NS
+import org.brailleblaster.utils.xml.UTD_NS
 import org.slf4j.LoggerFactory
 
 /**
@@ -77,6 +79,7 @@ object LegacyBbxUpgrader {
             if (LegacyFormat.versionText(doc.rootElement) == null) {
                 BBX.setFormatVersion(doc, fromVersion)
             }
+            removeIndentation(doc)
             steps.filter { it.toVersion > fromVersion }.forEach { step ->
                 runStep(doc, step.name, fallbacks) { step.run(it); BBX.setFormatVersion(it, step.toVersion) }
             }
@@ -131,6 +134,33 @@ object LegacyBbxUpgrader {
         }
         return contentUnits(doc)[low - 1]
     }
+
+    private val LINE_BREAK_RUN = Regex("\\s*[\\r\\n]\\s*")
+
+    /**
+     * Remove the indentation of a pretty-printed (indented) file.
+     *
+     * BrailleBlaster always wrote normalised documents, but a 1.x file that was indented by another
+     * tool has whitespace-only text with line breaks between elements, including directly under the
+     * document root and sections. The editor cannot show text outside a block, so such a file failed
+     * to open. As the UTD normaliser does for new imports, whitespace-only text containing a line
+     * break is removed, and line breaks inside real text become a single space. Braille and other
+     * UTD markup are left alone.
+     */
+    internal fun removeIndentation(doc: Document) {
+        FastXPath.descendant(doc.rootElement)
+            .filterIsInstance<Text>()
+            .filter { text -> text.value.any { it == '\n' || it == '\r' } }
+            .filterNot { text -> ancestors(text).any { it.namespaceURI == UTD_NS } }
+            .toList()
+            .forEach { text ->
+                if (text.value.isBlank()) text.detach()
+                else text.value = text.value.replace(LINE_BREAK_RUN, " ")
+            }
+    }
+
+    private fun ancestors(text: Text): Sequence<Element> =
+        generateSequence(text.parent as? Element) { it.parent as? Element }
 
     /**
      * Issue #4222 (August 2016) removed the `BLOCK SPAN_WRAPPER` type that wrapped a lone page number

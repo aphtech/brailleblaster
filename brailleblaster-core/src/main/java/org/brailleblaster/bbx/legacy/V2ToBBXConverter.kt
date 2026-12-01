@@ -27,6 +27,7 @@ import org.brailleblaster.bbx.BBX.TableRowType
 import org.brailleblaster.bbx.BBX.VolumeType
 import org.brailleblaster.bbx.fixers2.LiveFixer
 import org.brailleblaster.bbx.utd.BBXDynamicOptionStyleMap
+import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.settings.UTDManager
 import org.brailleblaster.settings.UTDManager.Companion.loadStyleDefinitions
 import org.brailleblaster.settings.UTDManager.Companion.preferredFormatStandard
@@ -346,11 +347,29 @@ object V2ToBBXConverter {
                 // drop translated braille that 2.0 stored inside the math
                 org.brailleblaster.utd.internal.xml.FastXPath.descendant(copy).filterIsInstance<Element>()
                     .filter { it.namespaceURI == UTD_NS }.toList().forEach { it.detach() }
-                parent.appendChild(BBX.INLINE.MATHML.create().apply { appendChild(copy) })
+                if (hasPrintText(copy)) {
+                    parent.appendChild(BBX.INLINE.MATHML.create().apply { appendChild(copy) })
+                } else {
+                    fallbacks += "math without print text \"${tmeText(tme).trim()}\""
+                    appendPlain(parent, tmeText(tme))
+                }
             } else {
                 fallbacks += "math \"${tmeText(tme).trim()}\""
                 appendPlain(parent, tmeText(tme))
             }
+        }
+
+        /**
+         * The print view shows math by its AsciiMath `alttext`, which 2.0 did not write. Add it as
+         * the MathML import does; without it the math is invisible in the print view. False when
+         * no AsciiMath can be made, so the caller keeps the math as text instead.
+         */
+        private fun hasPrintText(math: Element): Boolean {
+            if (MathModuleUtils.getMathText(math).isBlank()) {
+                runCatching { MathModuleUtils.setASCIIText(math) }
+                    .onFailure { log.warn("Could not make AsciiMath for 2.0 math {}", math.value, it) }
+            }
+            return MathModuleUtils.getMathText(math).isNotBlank()
         }
 
         private fun isValidMathMl(math: Element): Boolean =
