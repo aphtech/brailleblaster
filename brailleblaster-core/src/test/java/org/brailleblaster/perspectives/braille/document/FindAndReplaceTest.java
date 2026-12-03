@@ -85,125 +85,80 @@ public class FindAndReplaceTest {
     /*
      * RT#4533 can't find dollar sign
      */
-    //@test
+    @Test
     public void dollarSign() {
         BBTestRunner bb = new BBTestRunner(dollarSign);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = cleanSettings(bot, bb);
-        String dollar = "$";
-        bot.comboBox(0).setText(dollar);
-        FindReplaceBotHelper.clickFind(bb);
-        String text = bb.textViewTools.getSelectionStripped();
-        assertEquals((text), (dollar));
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, "$");
+        assertEquals(bb.textViewTools.getSelectionStripped(), "$");
     }
 
     /*
      * RT#4533 can't find question mark
      */
-    //@test
+    @Test
     public void questionMark() {
         BBTestRunner bb = new BBTestRunner(questionMark);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = cleanSettings(bot, bb);
-
-        bot.comboBox(0).setText(question);
-        FindReplaceBotHelper.clickFind(bb);
-        String text = bb.textViewTools.getSelectionStripped();
-        assertEquals((text), (question));
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, question);
+        assertEquals(bb.textViewTools.getSelectionStripped(), question);
     }
 
-    //@test
+    @Test
     public void basicFind() {
         BBTestRunner bb = new BBTestRunner(basic);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-
-        bot.comboBox(0).setText(normal);
-        FindReplaceBotHelper.clickFind(bb);
-        String text = bb.textViewTools.getSelectionStripped();
-        assertEquals((text), (normal));
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, normal);
+        assertEquals(bb.textViewTools.getSelectionStripped(), normal);
     }
 
-    //@test
+    @Test
     public void basicReplace() {
         BBTestRunner bb = new BBTestRunner(basic);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-
-        bot.comboBox(0).setText(normal);
-        bot.comboBox(1).setText(replaced);
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, normal);
+        replaceBox(bb).setText(replaced);
         FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
-        assertEquals((text), (replaced));
+        assertEquals(bb.textViewTools.getTextStripped(), replaced);
     }
 
-    //@test
     /*
-     * Ticket 4436
+     * Ticket 4436: Find Next goes through every match in order
      */
+    @Test
     public void findMultiples() {
         BBTestRunner bb = new BBTestRunner(multiples);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = TestUtils.refreshReturnActiveBot(bb);
-
-        bot.comboBox(0).setText("word");
-        FindReplaceBotHelper.clickFind(bb);
-        int wordCount = 0;
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        while (bot.getDisplay().getActiveShell().getText().equals(SearchConstants.FIND_REPLACE_SHELL)) {
-            wordCount++;
-            bot.comboBox(0).setText("word");
-            bot = TestUtils.refreshReturnActiveBot(bb);
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, "word");
+        List<Integer> starts = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            ViewTestRunner.doPendingSWTWork();
+            starts.add(bb.textViewTools.widget.getSelection().x);
+            assertEquals(bb.textViewTools.widget.getSelectionText(), "word");
             FindReplaceBotHelper.clickFind(bb);
-            if (wordCount > 8)
-                Assert.fail("Too many words");
         }
-
-        assertEquals((wordCount), 8);
+        Assert.assertEquals(starts.stream().distinct().count(), 8L, "8 different matches: " + starts);
+        Assert.assertEquals(starts.stream().sorted().toList(), starts, "in order: " + starts);
     }
 
-    //@test
+    /** The phrase goes across two paragraphs: the space matches the line break */
+    @Test
     public void findOddSpacing() {
-
-        /*
-         * The file will force the phrase to go across a line break by making it
-         * two text nodes.
-         */
         BBTestRunner bb = new BBTestRunner(oddSpacing);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = TestUtils.refreshReturnActiveBot(bb);
-
-        bb.textViewTools.navigate(0);
-        TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText(odd);
-        FindReplaceBotHelper.clickFind(bb);
-        String text = bb.textViewBot.getSelection().replaceAll("\n", " ").replaceAll("\r", " ").replaceAll("\\s+", " ");
-        assertEquals((text), (odd));
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, odd);
+        String text = bb.textViewTools.widget.getSelectionText().replaceAll("\\s+", " ");
+        assertEquals(text, odd);
     }
 
-    //@test
+    @Test
     public void replaceOddSpacing() {
-
-        /*
-         * The file will force the phrase to go across a line break by making it
-         * two text nodes.
-         */
         BBTestRunner bb = new BBTestRunner(oddSpacing);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = cleanSettings(bot, bb);
-
-        bot.comboBox(0).setText(odd);
-        bot.comboBox(1).setText(replaced);
+        FindReplaceBotHelper.closeDialogs();
+        findWithDialog(bb, odd);
+        replaceBox(bb).setText(replaced);
         FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
-        assertEquals((text), (replaced));
+        assertEquals(bb.textViewTools.getTextStripped(), replaced);
     }
 
     /*
@@ -213,6 +168,7 @@ public class FindAndReplaceTest {
     @Test
     public void repeatLastSearch() {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         findWithDialog(bb, "word");
         assertSelection(bb, 0, 4);
         FindReplaceBotHelper.clickClose(bb);
@@ -229,6 +185,7 @@ public class FindAndReplaceTest {
     @Test
     public void repeatSearchWithDialogOpen() {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         findWithDialog(bb, "word");
         Assert.assertTrue(isFNRDialog(bb));
 
@@ -245,6 +202,7 @@ public class FindAndReplaceTest {
     @Test
     public void findNextUp() {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         bb.textViewTools.navigate(19);
         FindReplaceBotHelper.openDialog(bb);
         FindReplaceBotHelper.clickDirectionUp(bb);
@@ -265,6 +223,7 @@ public class FindAndReplaceTest {
     @Test
     public void repeatSearchDoesNothingBeforeAFind() {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         bb.textViewTools.navigate(7);
 
         findNext(bb);
@@ -279,6 +238,7 @@ public class FindAndReplaceTest {
     public void repeatSearchUsesSettingsFromTheFind() {
         BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("",
                 "<p>word Word other word</p>"));
+        FindReplaceBotHelper.closeDialogs();
         FindReplaceBotHelper.openDialog(bb);
         FindReplaceBotHelper.checkMatchCase(bb);
         findBox(bb).setText("word");
@@ -298,6 +258,7 @@ public class FindAndReplaceTest {
     @Test
     public void repeatSearchAfterReplaceOnlyFinds() {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         findWithDialog(bb, "word");
         replaceBox(bb).setText("w2");
         FindReplaceBotHelper.clickReplace(bb);
@@ -314,6 +275,7 @@ public class FindAndReplaceTest {
     @Test
     public void repeatSearchInAnotherTab() throws Exception {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         findWithDialog(bb, "word");
         FindReplaceBotHelper.clickClose(bb);
 
@@ -333,6 +295,7 @@ public class FindAndReplaceTest {
     @Test
     public void editMenuShowsOnlyFind() {
         BBTestRunner bb = new BBTestRunner(repeat);
+        FindReplaceBotHelper.closeDialogs();
         List<MenuItem> items = new ArrayList<>();
         collectItems(bb.wpManager.getShell().getMenuBar(), items);
 
@@ -389,6 +352,7 @@ public class FindAndReplaceTest {
     //@test
     public void replaceWithEmptyText() {
         BBTestRunner bb = new BBTestRunner(emptyText);
+        FindReplaceBotHelper.closeDialogs();
         FindReplaceBotHelper.openDialog(bb);
         SWTBot bot = bb.activeShell().bot();
 
@@ -411,9 +375,10 @@ public class FindAndReplaceTest {
      * RT4578 Find Replace confused about periods, matching a search for test.
      * with test, test$, etc.
      */
-    //@test
+    @Test
     public void periodMatchingAllWords() {
         BBTestRunner bb = new BBTestRunner(periodTest);
+        FindReplaceBotHelper.closeDialogs();
         FindReplaceBotHelper.openDialog(bb);
         SWTBot bot = bb.activeShell().bot();
 

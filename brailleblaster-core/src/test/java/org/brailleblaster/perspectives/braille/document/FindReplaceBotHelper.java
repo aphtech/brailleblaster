@@ -20,6 +20,20 @@ import org.brailleblaster.testrunners.BBTestRunner;
 import org.brailleblaster.testrunners.ViewTestRunner;
 import org.eclipse.swt.SWT;
 import org.eclipse.swtbot.swt.finder.SWTBot;
+import org.eclipse.swtbot.swt.finder.widgets.SWTBotCheckBox;
+import org.eclipse.swtbot.swt.finder.widgets.SWTBotShell;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Shell;
+import org.brailleblaster.bbx.BBX;
+import org.brailleblaster.search.SavedSearches;
+import org.brailleblaster.utd.properties.EmphasisType;
+import org.brailleblaster.utd.properties.UTDElements;
+import nu.xom.Element;
+import nu.xom.Node;
+import nu.xom.Text;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class FindReplaceBotHelper {
     /**
@@ -102,5 +116,119 @@ public class FindReplaceBotHelper {
 
     public static void clickClose(BBTestRunner bb) {
         bot(bb).button(SearchConstants.CLOSE).click();
+    }
+
+    /** Shows the Formatting choices for Find and for Replace With */
+    public static void openFormatting(BBTestRunner bb) {
+        // Each Formatting button becomes "Close Formatting" once clicked, so this is Find's, then Replace's
+        clickFormatting(bb);
+        clickFormatting(bb);
+    }
+
+    public static void addFindEmphasis(BBTestRunner bb, EmphasisType type) {
+        SWTBot bot = bb.activeShell().bot();
+        bot.comboBoxInGroup(SearchConstants.TEXT_ATTRIBUTES, 0).setSelection(type.getLongName());
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES, 0).click();
+    }
+
+    public static void addReplaceEmphasis(BBTestRunner bb, EmphasisType type, boolean remove) {
+        SWTBot bot = bb.activeShell().bot();
+        SWTBotCheckBox removeBox = bot.checkBoxInGroup("Remove", SearchConstants.TEXT_ATTRIBUTES);
+        if (remove) {
+            removeBox.select();
+        } else {
+            removeBox.deselect();
+        }
+        bot.comboBoxInGroup(SearchConstants.TEXT_ATTRIBUTES, 1).setSelection(type.getLongName());
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES, 1).click();
+    }
+
+    public static void addFindStyle(BBTestRunner bb, String style) {
+        SWTBot bot = bb.activeShell().bot();
+        bot.comboBoxInGroup(SearchConstants.STYLES, 0).setSelection(style);
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.STYLES, 0).click();
+    }
+
+    public static void addReplaceStyle(BBTestRunner bb, String style) {
+        SWTBot bot = bb.activeShell().bot();
+        bot.comboBoxInGroup(SearchConstants.STYLES, 1).setSelection(style);
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.STYLES, 1).click();
+    }
+
+    /** Each emphasis element in the document as "text:[EMPHASIS, ...]" */
+    public static List<String> emphasized(BBTestRunner bb) {
+        List<String> out = new ArrayList<>();
+        collectEmphasis(bb.getDoc().getRootElement(), out);
+        return out;
+    }
+
+    private static void collectEmphasis(Element element, List<String> out) {
+        if (BBX.INLINE.EMPHASIS.isA(element)) {
+            out.add(printText(element) + ":" + BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS.get(element));
+            return;
+        }
+        for (int i = 0; i < element.getChildCount(); i++) {
+            if (element.getChild(i) instanceof Element child && !UTDElements.BRL.isA(child)) {
+                collectEmphasis(child, out);
+            }
+        }
+    }
+
+    /** The print text of a node, without its braille */
+    private static String printText(Node node) {
+        if (node instanceof Text) {
+            return node.getValue();
+        }
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (!UTDElements.BRL.isA(node.getChild(i))) {
+                text.append(printText(node.getChild(i)));
+            }
+        }
+        return text.toString();
+    }
+
+    public static void startSearch(BBTestRunner bb, String find, String replace, boolean matchCase) {
+        closeDialogs();
+        openDialog(bb);
+        // The dialog keeps Match Case between tests: set it, don't toggle it
+        SWTBotCheckBox matchCaseBox = bb.activeShell().bot().checkBox(SearchConstants.MATCH_CASE);
+        if (matchCase) {
+            matchCaseBox.select();
+        } else {
+            matchCaseBox.deselect();
+        }
+        FindAndReplaceTest.findBox(bb).setText(find);
+        FindAndReplaceTest.replaceBox(bb).setText(replace);
+    }
+
+    /**
+     * The app window is reused between tests. Close the dialogs the last test left open, and forget its
+     * search again: its pending work can save it after a test's @BeforeMethod, and a new dialog would
+     * reuse its settings.
+     */
+    public static void closeDialogs() {
+        Arrays.stream(Display.getCurrent().getShells())
+                .filter(shell -> !shell.isDisposed() && shell.getParent() != null)
+                .forEach(Shell::close);
+        ViewTestRunner.doPendingSWTWork();
+        SavedSearches.clear();
+    }
+
+    /** Clicks OK in the untitled "Replace All complete" notice */
+    public static void closeReplaceAllNotice(BBTestRunner bb) {
+        clickOkIn("");
+    }
+
+    /** Clicks OK in the dialog titled [title], which isn't always the newest window */
+    public static void clickOkIn(String title) {
+        ViewTestRunner.doPendingSWTWork();
+        Shell dialog = Arrays.stream(Display.getCurrent().getShells())
+                .filter(shell -> !shell.isDisposed() && shell.isVisible() && shell.getParent() != null
+                        && shell.getText().equals(title))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No dialog titled '" + title + "'"));
+        new SWTBotShell(dialog).bot().button(SearchConstants.OK).click();
+        ViewTestRunner.doPendingSWTWork();
     }
 }
