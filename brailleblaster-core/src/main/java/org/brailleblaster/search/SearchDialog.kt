@@ -666,12 +666,12 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
             SearchNotices().invalidMessage(parent, "Cannot perform replace with empty find criteria!")
             return
         }
-        val replaceName = if (removeBlackBox(replaceCombo!!.text).isNotEmpty()) {
-            removeBlackBox(replaceCombo!!.text)
-        } else if (!sc.replaceHasAttributes()) {
-            ""
-        } else {
-            removeBlackBox(findCombo!!.text)
+        // An empty Replace With box with Replace formatting changes only the formatting: the text is kept
+        val replaceName = removeBlackBox(replaceCombo!!.text)
+        if (findCombo!!.text.isEmpty() && sc.findHasAttributes() && replaceName.isEmpty() && !sc.replaceHasAttributes()) {
+            // Finding formatting only: with nothing to replace it with, this would delete all the formatted text
+            SearchNotices().invalidMessage(parent, "Choose Replace With text or formatting!")
+            return
         }
 
         //Need a viewState here; null Clicks don't work

@@ -75,7 +75,8 @@ class ViewControl(val m: Manager, val click: Click) {
             }
         }
         if (checkCorrectAttributes(current, click)) {
-            if (matchPhrase(m.textView.selectionText, click, false).hasNext()) {
+            //With no Find text, Find highlighted text that has the Find formatting
+            if (!click.settings.findHasText() || matchPhrase(m.textView.selectionText, click, false).hasNext()) {
                 if (lastMemory != null && lastMemory!!.replaced != null) {
                     if (current == lastMemory!!.replaced!!.mapElement.node) {
                         if (x != lastMemory!!.replaced!!.cursorOffset) {

@@ -97,7 +97,7 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
             if ((tn.parent as Element).localName == "doctitle") {
                 continue
             }
-            val matches = SearchUtils.matchPhrase(tn.value, click, false).indices
+            val matches = matchesOf(tn.value, click.settings.findString.orEmpty()).indices
             numberReplaceAlls += matches.size
             if (XMLHandler.ancestorVisitor(tn.parent) { node: Node? -> BBX.CONTAINER.TABLE.isA(node) } != null) {
                 tableDoubles += matches.size
@@ -171,9 +171,20 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         return SearchUtils.cleanEmptyInlineAttributes(parents)
     }
 
-    private fun matchReplaced(text: String) = SearchUtils.matchPhrase(
-        text, replacedPhrase, click.settings.isFindCaseSensitive, click.settings.isWholeWord
-    )
+    private fun matchReplaced(text: String) = matchesOf(text, replacedPhrase)
+
+    /**
+     * The matches of [phrase] in [text]. With no Find text only the formatting is searched for, so a text
+     * node that has the Find formatting is one whole match (unless it is only white space).
+     */
+    private fun matchesOf(text: String, phrase: String): SearchUtils.MatchObject =
+        if (phrase.isEmpty()) {
+            SearchUtils.MatchObject(text).apply {
+                if (text.isNotBlank()) add(SearchUtils.StartEndPair(0, text.length))
+            }
+        } else {
+            SearchUtils.matchPhrase(text, phrase, click.settings.isFindCaseSensitive, click.settings.isWholeWord)
+        }
 
     private fun replaceAllContainers(nodeArray: List<Node>) {
         //Turns out it's not this simple.
