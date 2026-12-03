@@ -15,73 +15,92 @@
  */
 package org.brailleblaster.perspectives.braille.document;
 
-import org.brailleblaster.TestUtils;
 import org.brailleblaster.search.SearchConstants;
 import org.brailleblaster.testrunners.BBTestRunner;
+import org.brailleblaster.testrunners.ViewTestRunner;
 import org.eclipse.swt.SWT;
+import org.eclipse.swtbot.swt.finder.SWTBot;
 
 public class FindReplaceBotHelper {
+    /**
+     * The newest dialog. Not TestUtils.refreshReturnActiveBot: its focus hack focuses the style pane, which moves
+     * the editor caret to the start and loses the found text.
+     */
+    private static SWTBot bot(BBTestRunner bb) {
+        ViewTestRunner.doPendingSWTWork();
+        return bb.activeShell().bot();
+    }
+
     public static void modifyReplace(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).buttonInGroup(SearchConstants.MODIFY, SearchConstants.REPLACE).click();
+        bot(bb).buttonInGroup(SearchConstants.MODIFY, SearchConstants.REPLACE).click();
     }
 
     public static void modifyFind(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).buttonInGroup(SearchConstants.MODIFY, SearchConstants.FIND).click();
+        bot(bb).buttonInGroup(SearchConstants.MODIFY, SearchConstants.FIND).click();
     }
 
     public static void resetReplace(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).buttonInGroup(SearchConstants.RESET, SearchConstants.REPLACE).click();
+        bot(bb).buttonInGroup(SearchConstants.RESET, SearchConstants.REPLACE).click();
     }
 
     public static void done(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.DONE).click();
+        bot(bb).button(SearchConstants.DONE).click();
     }
 
     public static void clickFormatting(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.FORMATTING).click();
+        bot(bb).button(SearchConstants.FORMATTING).click();
     }
 
     public static void openDialog(BBTestRunner bb) {
         bb.textViewTools.pressShortcut(SWT.CTRL, 'f');
     }
 
+    /** The dialog's Find Next button */
     public static void clickFind(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.FIND).click();
+        bot(bb).button(SearchConstants.FIND_NEXT).click();
+    }
+
+    public static void clickDirectionUp(BBTestRunner bb) {
+        bot(bb).radio(SearchConstants.UP).click();
+    }
+
+    public static void clickDirectionDown(BBTestRunner bb) {
+        bot(bb).radio(SearchConstants.DOWN).click();
     }
 
     public static void clickReplaceAll(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.REPLACE_ALL).click();
+        bot(bb).button(SearchConstants.REPLACE_ALL).click();
     }
 
     public static void clickReplace(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.REPLACE_FIND).click();
+        bot(bb).button(SearchConstants.REPLACE_FIND).click();
     }
 
     public static void addTextAttributes(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).radioInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES).click();
+        bot(bb).radioInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES).click();
     }
 
     public static void removeTextAttributes(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).radioInGroup(SearchConstants.REMOVE, SearchConstants.TEXT_ATTRIBUTES).click();
+        bot(bb).radioInGroup(SearchConstants.REMOVE, SearchConstants.TEXT_ATTRIBUTES).click();
     }
 
     public static void addStylesAndContainers(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).radioInGroup(SearchConstants.ADD, SearchConstants.STYLES_AND_CONTAINERS).click();
+        bot(bb).radioInGroup(SearchConstants.ADD, SearchConstants.STYLES_AND_CONTAINERS).click();
     }
 
     public static void checkMatchCase(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).checkBox(SearchConstants.MATCH_CASE).click();
+        bot(bb).checkBox(SearchConstants.MATCH_CASE).click();
     }
 
     public static void clickOk(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.OK).click();
+        bot(bb).button(SearchConstants.OK).click();
     }
 
     public static void clickReset(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.RESET).click();
+        bot(bb).button(SearchConstants.RESET).click();
     }
 
     public static void clickClose(BBTestRunner bb) {
-        TestUtils.refreshReturnActiveBot(bb).button(SearchConstants.CLOSE).click();
+        bot(bb).button(SearchConstants.CLOSE).click();
     }
 }

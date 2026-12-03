@@ -99,9 +99,10 @@ class ViewControl(val m: Manager, val click: Click) {
             return ViewState(index, section, mapElement)
         }
 
-    fun findNodeAndHighlight(node: Node) {
+    fun findNodeAndHighlight(node: Node, forward: Boolean = true) {
         val startSection = click.initialView.section
-        for (i in startSection until m.sectionList.size) {
+        val sections = if (forward) startSection until m.sectionList.size else startSection downTo 0
+        for (i in sections) {
             val section = m.sectionList[i]
             val list = section.list
             val listSize = list.size
@@ -246,6 +247,38 @@ class ViewControl(val m: Manager, val click: Click) {
         return false
     }
 
+    /**
+     * Highlights the last match in [section] that starts before the cursor. In an
+     * earlier section, matches in the later sections loaded with it are skipped.
+     */
+    fun findInSectionBackward(section: Int, possiblesCorrectAttributes: List<Node?>): Boolean {
+        val limit = if (section == click.initialView.section) {
+            click.initialView.cursorOffset
+        } else {
+            logIt(" resetting to $section")
+            m.useResetSectionMethod(section)
+            m.waitForFormatting(true)
+            m.mapList.setCurrent(0)
+            m.sectionList.getOrNull(section + 1)
+                ?.takeIf { it.isVisible }
+                ?.list?.firstOrNull()
+                ?.getStart(m.mapList)
+                ?: m.textView.charCount
+        }
+        val pair = matchPhrase(m.textView.text, click, false).indices
+            .filter { it.start < limit }
+            .lastOrNull { isAllowedMatch(it.start, it.end, possiblesCorrectAttributes) }
+            ?: return false
+        m.textView.topIndex = m.textView.getLineAtOffset(pair.start)
+        m.text.highlight(pair.start, pair.end)
+        return true
+    }
+
+    private fun isAllowedMatch(start: Int, end: Int, possiblesCorrectAttributes: List<Node?>): Boolean =
+        m.mapList.getElementInSelectedRange(start, end).all {
+            possiblesCorrectAttributes.contains(it.node) || it is TableTextMapElement || it is MathMLElement
+        }
+
     fun getNodeFromBeginning(section: Int): List<Node> {
         val array: MutableList<Node> = ArrayList()
         val sectionElement = m.sectionList[section]
@@ -270,6 +303,13 @@ class ViewControl(val m: Manager, val click: Click) {
                 }
             }
             return array
+        }
+
+    /** The nodes of the loaded view up to and including the one at the cursor. */
+    val nodeToCurrent: List<Node>
+        get() {
+            val currentIndex = m.mapList.getNodeIndex(m.mapList.getClosest(click.initialView.cursorOffset, true))
+            return (0..currentIndex).mapNotNull { m.mapList[it].node }
         }
 
     fun acrossNodeReplace(array: Array<TextMapElement>, x: Int, y: Int): Node {

@@ -18,18 +18,32 @@ package org.brailleblaster.perspectives.braille.document;
 import org.brailleblaster.GuiTest;
 import nu.xom.Document;
 import org.brailleblaster.TestUtils;
+import org.brailleblaster.search.SavedSearches;
 import org.brailleblaster.search.SearchConstants;
 import org.brailleblaster.testrunners.BBTestRunner;
+import org.brailleblaster.testrunners.DirectKeys;
 import org.brailleblaster.testrunners.TestXMLUtils;
 import org.brailleblaster.testrunners.ViewTestRunner;
 import org.brailleblaster.util.Notify;
 import org.brailleblaster.util.Notify.DebugException;
+import org.brailleblaster.utd.internal.xml.XMLHandler;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.StyledText;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swtbot.swt.finder.SWTBot;
 import org.eclipse.swtbot.swt.finder.widgets.SWTBotCombo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testng.Assert;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.testng.Assert.assertEquals;
 
@@ -53,6 +67,12 @@ public class FindAndReplaceTest {
     private final String question = "?";
     private final Document questionMark = TestXMLUtils.generateBookDoc("",
             "<p>" + "My dad told me to " + question + " everything." + "</p>");
+
+    /** Searches are remembered across the whole session; start each test without one */
+    @BeforeMethod
+    public void forgetSearches() {
+        SavedSearches.clear();
+    }
 
     public enum REPLACE_OUTCOME {
         SUCCESS, END_DOC, EXCEPTION, WRONG_SHELL
@@ -187,25 +207,179 @@ public class FindAndReplaceTest {
     }
 
     /*
-     * RT 4318 using F3 for repeat last search
+     * RT 4318 using F3 for repeat last search. F3 is Find Next and Shift+F3 Find
+     * Previous, as in Word; both work after the dialog is closed.
      */
-
-    //@test
+    @Test
     public void repeatLastSearch() {
         BBTestRunner bb = new BBTestRunner(repeat);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = cleanSettings(bot, bb);
-        bot.comboBox(0).setText("word");
-        FindReplaceBotHelper.clickFind(bb);
+        findWithDialog(bb, "word");
+        assertSelection(bb, 0, 4);
         FindReplaceBotHelper.clickClose(bb);
-        bb.textViewTools.pressKey(SWT.ARROW_RIGHT, 1);
-        bb.textViewTools.pressKey(SWT.F3, 1);
 
+        findNext(bb);
+        assertSelection(bb, 5, 9);
+        findNext(bb);
+        assertSelection(bb, 10, 14);
+        findPrevious(bb);
+        assertSelection(bb, 5, 9);
+        Assert.assertSame(bb.activeShell().widget, bb.wpManager.getShell(), "No dialog should open");
+    }
+
+    @Test
+    public void repeatSearchWithDialogOpen() {
+        BBTestRunner bb = new BBTestRunner(repeat);
+        findWithDialog(bb, "word");
+        Assert.assertTrue(isFNRDialog(bb));
+
+        // F3 in the editor, then in the dialog itself
+        findNext(bb);
+        assertSelection(bb, 5, 9);
+        pressF3InDialog(bb, 0);
+        assertSelection(bb, 10, 14);
+        pressF3InDialog(bb, SWT.SHIFT);
+        assertSelection(bb, 5, 9);
+        Assert.assertTrue(isFNRDialog(bb), "The dialog stays open");
+    }
+
+    @Test
+    public void findNextUp() {
+        BBTestRunner bb = new BBTestRunner(repeat);
+        bb.textViewTools.navigate(19);
+        FindReplaceBotHelper.openDialog(bb);
+        FindReplaceBotHelper.clickDirectionUp(bb);
+        findBox(bb).setText("word");
+        FindReplaceBotHelper.clickFind(bb);
+        assertSelection(bb, 15, 19);
+        FindReplaceBotHelper.clickFind(bb);
+        assertSelection(bb, 10, 14);
+
+        // F3 still goes down, Shift+F3 up
+        FindReplaceBotHelper.clickClose(bb);
+        findNext(bb);
+        assertSelection(bb, 15, 19);
+        findPrevious(bb);
+        assertSelection(bb, 10, 14);
+    }
+
+    @Test
+    public void repeatSearchDoesNothingBeforeAFind() {
+        BBTestRunner bb = new BBTestRunner(repeat);
+        bb.textViewTools.navigate(7);
+
+        findNext(bb);
+        findPrevious(bb);
+
+        assertEquals(bb.textViewTools.widget.getCaretOffset(), 7);
+        assertEquals(bb.textViewTools.widget.getSelectionCount(), 0);
+        Assert.assertSame(bb.activeShell().widget, bb.wpManager.getShell(), "No dialog should open");
+    }
+
+    @Test
+    public void repeatSearchUsesSettingsFromTheFind() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("",
+                "<p>word Word other word</p>"));
+        FindReplaceBotHelper.openDialog(bb);
+        FindReplaceBotHelper.checkMatchCase(bb);
+        findBox(bb).setText("word");
+        FindReplaceBotHelper.clickFind(bb);
+        assertSelection(bb, 0, 4);
+
+        // Changes in the dialog after the find don't change what F3 repeats
+        findBox(bb).setText("other");
+        FindReplaceBotHelper.checkMatchCase(bb);
+        FindReplaceBotHelper.clickDirectionUp(bb);
+        FindReplaceBotHelper.clickClose(bb);
+
+        findNext(bb);
+        assertSelection(bb, 16, 20);
+    }
+
+    @Test
+    public void repeatSearchAfterReplaceOnlyFinds() {
+        BBTestRunner bb = new BBTestRunner(repeat);
+        findWithDialog(bb, "word");
+        replaceBox(bb).setText("w2");
+        FindReplaceBotHelper.clickReplace(bb);
+        // Replace changes the first word and selects the next one
+        assertEquals(bb.textViewTools.getTextStripped(), "w2 word word word");
+        assertSelection(bb, 3, 7);
+        FindReplaceBotHelper.clickClose(bb);
+
+        findNext(bb);
+        assertSelection(bb, 8, 12);
+        assertEquals(bb.textViewTools.getTextStripped(), "w2 word word word");
+    }
+
+    @Test
+    public void repeatSearchInAnotherTab() throws Exception {
+        BBTestRunner bb = new BBTestRunner(repeat);
+        findWithDialog(bb, "word");
+        FindReplaceBotHelper.clickClose(bb);
+
+        File file = File.createTempFile("findRepeat", ".bbx");
+        file.deleteOnExit();
+        new XMLHandler().save(TestXMLUtils.generateBookDoc("", "<p>other word here</p>"), file);
+        bb.wpManager.addDocumentManager(file.toPath(), false);
         ViewTestRunner.doPendingSWTWork();
-        int x = bb.textViewTools.widget.getCaretOffset();
-        log.debug("Log Replaced Text " + x);
-        assertEquals((x), (9));
+        StyledText second = bb.wpManager.getController().getTextView();
+        Assert.assertNotSame(second, bb.textViewTools.widget, "A second tab should be open");
+
+        DirectKeys.press(second, 0, SWT.F3, '\0');
+        ViewTestRunner.doPendingSWTWork();
+        assertEquals(second.getSelectionText(), "word");
+    }
+
+    @Test
+    public void editMenuShowsOnlyFind() {
+        BBTestRunner bb = new BBTestRunner(repeat);
+        List<MenuItem> items = new ArrayList<>();
+        collectItems(bb.wpManager.getShell().getMenuBar(), items);
+
+        Assert.assertTrue(items.stream().anyMatch(i -> i.getText().startsWith(SearchConstants.FIND_MENU)
+                && i.getAccelerator() == (SWT.MOD1 | 'F')), "Edit > Find... with Ctrl+F");
+        Assert.assertTrue(items.stream().noneMatch(i -> (i.getAccelerator() & SWT.KEY_MASK) == SWT.F3),
+                "F3 and Shift+F3 are not menu items");
+    }
+
+    private static void collectItems(Menu menu, List<MenuItem> into) {
+        for (MenuItem item : menu.getItems()) {
+            into.add(item);
+            if (item.getMenu() != null) {
+                collectItems(item.getMenu(), into);
+            }
+        }
+    }
+
+    private static void findWithDialog(BBTestRunner bb, String text) {
+        FindReplaceBotHelper.openDialog(bb);
+        findBox(bb).setText(text);
+        FindReplaceBotHelper.clickFind(bb);
+    }
+
+    private static void findNext(BBTestRunner bb) {
+        bb.textViewTools.pressKey(SWT.F3, 1);
+    }
+
+    private static void findPrevious(BBTestRunner bb) {
+        bb.textViewTools.pressShortcut(SWT.SHIFT, SWT.F3, '\0');
+    }
+
+    /** F3 typed while focus is in the Find dialog */
+    private static void pressF3InDialog(BBTestRunner bb, int stateMask) {
+        Event e = new Event();
+        e.keyCode = SWT.F3;
+        e.stateMask = stateMask;
+        e.doit = true;
+        findBox(bb).widget.notifyListeners(SWT.KeyDown, e);
+        ViewTestRunner.doPendingSWTWork();
+    }
+
+    private static void assertSelection(BBTestRunner bb, int start, int end) {
+        ViewTestRunner.doPendingSWTWork();
+        Point selection = bb.textViewTools.widget.getSelection();
+        assertEquals(selection.x, start, "selection start");
+        assertEquals(selection.y, end, "selection end");
     }
 
     /*
@@ -274,7 +448,8 @@ public class FindAndReplaceTest {
     }
 
     public static boolean isFNRDialog(BBTestRunner bb) {
-        return TestUtils.refreshReturnActiveBot(bb).getDisplay().getActiveShell().getText().equals(SearchConstants.FIND_REPLACE_SHELL);
+        ViewTestRunner.doPendingSWTWork();
+        return bb.activeShell().getText().equals(SearchConstants.FIND_REPLACE_SHELL);
     }
 
     public static boolean isNotifyDialog(BBTestRunner bb) {

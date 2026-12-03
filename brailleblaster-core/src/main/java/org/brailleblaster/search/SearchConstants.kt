@@ -21,9 +21,7 @@ object SearchConstants {
 
   private val localeHandler = getDefault()
   @JvmField
-  val SEARCH = localeHandler["&Search"]
-  @JvmField
-  val REPEAT_SEARCH = localeHandler["&RepeatSearch"]
+  val FIND_MENU = localeHandler["&Search"]
   @JvmField
   val CASE_SENSITIVE = localeHandler["caseSensitive"]
   @JvmField
@@ -41,17 +39,17 @@ object SearchConstants {
   @JvmField
   val FORMATTING = localeHandler["formatting"]
   @JvmField
-  val FORWARD = localeHandler["forward"]
+  val DIRECTION = localeHandler["fnr.direction"]
   @JvmField
-  val BACKWARD = localeHandler["backward"]
+  val DOWN = localeHandler["fnr.down"]
+  @JvmField
+  val UP = localeHandler["fnr.up"]
   @JvmField
   val RESET = localeHandler["fnr.reset"]
   @JvmField
   val CLOSE = localeHandler["fnr.close"]
   @JvmField
   val CONTAINER_WARNING = localeHandler["fnr.containerWarning"]
-  @JvmField
-  val NO_SEARCHES_IN_MEMORY = localeHandler["fnr.noSearchesInMemory"]
   @JvmField
   val FIND_REPLACE_SHELL = localeHandler["fnrShell"]
 
@@ -68,6 +66,8 @@ object SearchConstants {
   val TEXT_ATTRIBUTES = localeHandler["textAttributes"]
   @JvmField
   val FIND = localeHandler["fnr.find"]
+  @JvmField
+  val FIND_NEXT = localeHandler["fnr.findNext"]
   @JvmField
   val MODIFY = localeHandler["fnr.modify"]
   @JvmField
