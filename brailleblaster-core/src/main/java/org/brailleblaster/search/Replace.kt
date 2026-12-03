@@ -75,8 +75,8 @@ class Replace {
     private fun replaceControl(m: Manager, click: Click, domCon: DOMControl, viewCon: ViewControl): Pair<Int, Int>? {
         val selection: Point = m.textView.selection
         val array: Array<TextMapElement> = m.mapList.getElementsOneByOne(selection.x, selection.y).toTypedArray()
-        val acrossNodes = array.size > 1
         val nodeList: MutableList<Node> = ArrayList()
+        val alsoChanged: MutableList<Node> = ArrayList()
         var resumeAt: Pair<Int, Int>? = null
 
         val replaceString = click.settings.replaceString.orEmpty()
@@ -90,31 +90,19 @@ class Replace {
             val inserted = if (replaceString.isEmpty()) "" else SearchUtils.matchReplaceCase(
                 m.textView.selectionText, replaceString, click.settings.isFindCaseSensitive
             )
-            val n: Text
-            val before: String
-            val after: String
-            if (acrossNodes) {
-                //The nodes are joined, and the match is a node of its own
-                n = viewCon.acrossNodeReplace(array, selection.x, selection.y) as Text
-                before = ""
-                after = ""
-            } else {
-                //The text around the match comes from the node: the view can leave out or add white space
-                n = array[0].node as Text
-                val start = array[0].getStart(m.mapList)
-                val to = printLength(m, start, selection.y).coerceAtMost(n.value.length)
-                val from = printLength(m, start, selection.x).coerceAtMost(to)
-                before = n.value.substring(0, from)
-                after = n.value.substring(to)
-            }
-            n.value = before + inserted + after
+            //The inserted text goes where the match starts; the rest of the match is cut from the other
+            //nodes, which keep their formatting. This is what Replace All does too.
+            val parts = selectionParts(m, array, selection).ifEmpty { return null }
+            val (n, range) = SearchUtils.replaceParts(parts, inserted)
 
             var result: Node = n
             if (click.settings.replaceHasAttributes() && inserted.isNotEmpty()) {
-                result = domCon.split(n, 0, n.value.length, before.length, before.length + inserted.length)
+                result = domCon.split(n, 0, n.value.length, range.start, range.end)
             }
-            if (result is Text && result.value.isEmpty()) {
-                result = result.findBlock()
+            //The other nodes only lost text: they are shown again, but not formatted
+            alsoChanged += parts.drop(1).map { SearchUtils.removeIfEmpty(it.node) }
+            if (result is Text) {
+                result = SearchUtils.removeIfEmpty(result)
             }
             nodeList.add(result)
             resumeAt = selection.x to selection.x + inserted.length
@@ -154,25 +142,29 @@ class Replace {
         }
 
         //Reformat the changed text from scratch, as Replace All does, so both give the same braille
+        nodeList += alsoChanged
         nodeList.forEach { node -> (node as? Element ?: node.parent as? Element)?.stripUTDRecursive() }
         m.simpleManager.dispatchEvent(ModifyEvent(Sender.SEARCH, nodeList, true))
         return resumeAt
     }
 
     /**
-     * Splits each text node in the selection at the selection's edges, and returns the selected pieces.
-     * The view can show line breaks inside a node's text, so view offsets are counted without them.
+     * The part of each text node in the selection that the selection covers. The view can show line
+     * breaks inside a node's text, so view offsets are counted without them.
      */
-    private fun splitToSelection(
-        m: Manager, array: Array<TextMapElement>, selection: Point, domCon: DOMControl
-    ): List<Node> = array.mapNotNull { tme ->
-        val node = tme.node as? Text ?: return@mapNotNull null
-        val start = tme.getStart(m.mapList)
-        val end = tme.getEnd(m.mapList)
-        val from = printLength(m, start, maxOf(selection.x, start))
-        val to = printLength(m, start, minOf(selection.y, end)).coerceAtMost(node.value.length)
-        if (from >= to) null else domCon.split(node, 0, node.value.length, from, to)
-    }
+    private fun selectionParts(m: Manager, array: Array<TextMapElement>, selection: Point): List<SearchUtils.NodePart> =
+        array.mapNotNull { tme ->
+            val node = tme.node as? Text ?: return@mapNotNull null
+            val start = tme.getStart(m.mapList)
+            val end = tme.getEnd(m.mapList)
+            val to = printLength(m, start, minOf(selection.y, end)).coerceAtMost(node.value.length)
+            val from = printLength(m, start, maxOf(selection.x, start)).coerceAtMost(to)
+            SearchUtils.NodePart(node, from, to).takeIf { from < to }
+        }
+
+    /** Splits each text node in the selection at the selection's edges, and returns the selected pieces */
+    private fun splitToSelection(m: Manager, array: Array<TextMapElement>, selection: Point, domCon: DOMControl): List<Node> =
+        selectionParts(m, array, selection).map { domCon.split(it.node, 0, it.node.value.length, it.from, it.to) }
 
     private fun printLength(m: Manager, start: Int, pos: Int): Int =
         if (pos <= start) 0 else m.textView.getText(start, pos - 1).count { it != '\r' && it != '\n' }

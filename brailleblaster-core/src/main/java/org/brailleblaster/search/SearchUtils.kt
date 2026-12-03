@@ -19,6 +19,7 @@ import nu.xom.Element
 import nu.xom.Node
 import nu.xom.Text
 import org.brailleblaster.bbx.BBX
+import org.brailleblaster.bbx.findBlockOrNull
 import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.mvc.modules.misc.StylesMenuModule
@@ -432,6 +433,52 @@ On node $node"""
         }
         moveToCopy(after, parent.indexOf(element) + 1)
         moveToCopy(before, parent.indexOf(element))
+    }
+
+    /** The part of a text node that a match covers, from [from] to [to] in the node's text */
+    class NodePart(val node: Text, val from: Int, val to: Int)
+
+    /**
+     * Replaces a match that can run across several text nodes, given as the part of each node it covers,
+     * in document order. The inserted text goes in the first node, where the match starts, and the
+     * matched text is cut from the others, so each node keeps its own formatting.
+     *
+     * [onEdit] is told of each change: the node, where the changed text ended before the change, and how
+     * much longer the node got.
+     *
+     * @return the first node and where the inserted text is in it
+     */
+    internal fun replaceParts(
+        parts: List<NodePart>, inserted: String, onEdit: (Text, Int, Int) -> Unit = { _, _, _ -> }
+    ): Pair<Text, StartEndPair> {
+        parts.forEachIndexed { i, part ->
+            val put = if (i == 0) inserted else ""
+            val value = part.node.value
+            part.node.value = value.substring(0, part.from) + put + value.substring(part.to)
+            onEdit(part.node, part.to, put.length - (part.to - part.from))
+        }
+        val first = parts.first()
+        return first.node to StartEndPair(first.from, first.from + inserted.length)
+    }
+
+    /**
+     * Takes [text] out of the document when replacing left it empty, along with emphasis that has nothing
+     * left in it. Returns the block it was in, or [text] when it isn't empty.
+     */
+    internal fun removeIfEmpty(text: Text): Node {
+        if (text.value.isNotEmpty() || text.parent == null) {
+            return text
+        }
+        val block = text.findBlockOrNull() ?: return text
+        block.stripUTDRecursive()
+        var parent = text.parent
+        text.detach()
+        while (parent is Element && BBX.INLINE.EMPHASIS.isA(parent) && parent.childCount == 0) {
+            val up = parent.parent
+            parent.detach()
+            parent = up
+        }
+        return block
     }
 
     /**

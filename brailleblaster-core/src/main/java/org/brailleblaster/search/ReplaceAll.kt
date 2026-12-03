@@ -21,6 +21,8 @@ import nu.xom.Text
 import nu.xom.XPathContext
 import java.util.IdentityHashMap
 import org.brailleblaster.bbx.BBX
+import org.brailleblaster.bbx.findBlockOrNull
+import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.braille.messages.Sender
 import org.brailleblaster.perspectives.braille.stylers.StyleHandler
@@ -45,7 +47,7 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         }
 
         for (node in nodeArray) {
-            (node.parent as Element).stripUTDRecursive()
+            (node.parent as? Element)?.stripUTDRecursive()
         }
 
         click.settings.replaceStyleFormatting?.let {
@@ -83,61 +85,107 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
 
     private fun replaceAllText(): ArrayList<Node> {
         tableDoubles = 0
+        replacedRanges.clear()
 
-        val namespace = man.doc.rootElement.namespaceURI
-        val xpathContext = XPathContext("dtb", namespace)
-
-        val replaceAllNodes = man.doc.query("//text()", xpathContext)
-        val nodeArray = ArrayList<Node>()
-        for (i in 0 until replaceAllNodes.size()) {
-            val tn = replaceAllNodes[i] as Text
-            if (!SearchUtils.checkCorrectAttributes(tn, click)) {
-                continue
-            }
-            if ((tn.parent as Element).localName == "doctitle") {
-                continue
-            }
-            val matches = matchesOf(tn.value, click.settings.findString.orEmpty()).indices
+        val changed = LinkedHashSet<Text>()
+        for (run in textRuns()) {
+            val starts = run.runningFold(0) { offset, text -> offset + text.value.length }
+            val joined = run.joinToString("") { it.value }
+            val matches = matchesIn(joined, run, starts)
             numberReplaceAlls += matches.size
-            if (XMLHandler.ancestorVisitor(tn.parent) { node: Node? -> BBX.CONTAINER.TABLE.isA(node) } != null) {
+            if (matches.isEmpty()) {
+                continue
+            }
+            if (run.any { XMLHandler.ancestorVisitor(it) { node -> BBX.CONTAINER.TABLE.isA(node) } != null }) {
                 tableDoubles += matches.size
                 continue
-            } else if (SearchUtils.isUneditable(tn) || matches.isEmpty()) {
-                continue
             }
-            //Every match is worked out from the text before any replacing, each with its own capitalization
-            val (text, ranges) =
-                SearchUtils.replaceMatchesWithRanges(tn.value, matches, replaceText, click.settings.isFindCaseSensitive)
-            tn.value = text
-            replacedRanges[tn] = ranges
-            nodeArray.add(tn)
+            //From the last match back, so the positions of the matches before it don't move
+            for (match in matches.sortedByDescending { it.start }) {
+                val parts = run.indices.filter { starts[it] < match.end && starts[it + 1] > match.start }.map {
+                    SearchUtils.NodePart(
+                        run[it], maxOf(match.start, starts[it]) - starts[it], minOf(match.end, starts[it + 1]) - starts[it]
+                    )
+                }
+                changed += parts.map { it.node }
+                if (replaceText == null) {
+                    //Only formatting is replaced: the text stays where it is, and each part is formatted
+                    parts.forEach { addRange(it.node, SearchUtils.StartEndPair(it.from, it.to)) }
+                    continue
+                }
+                val matched = joined.substring(match.start, match.end)
+                val inserted = SearchUtils.matchReplaceCase(matched, replaceText!!, click.settings.isFindCaseSensitive)
+                val (node, range) = SearchUtils.replaceParts(parts, inserted) { text, end, grew ->
+                    replacedRanges[text] = replacedRanges[text].orEmpty().map {
+                        if (it.start >= end) SearchUtils.StartEndPair(it.start + grew, it.end + grew) else it
+                    }
+                }
+                addRange(node, range)
+            }
         }
         numberReplaceAlls -= tableDoubles
         tableDoubles = (tableDoubles / 2)
-        return nodeArray
+        return changed.mapTo(ArrayList()) { SearchUtils.removeIfEmpty(it) }
     }
+
+    private fun addRange(text: Text, range: SearchUtils.StartEndPair) {
+        replacedRanges[text] = replacedRanges[text].orEmpty() + range
+    }
+
+    /**
+     * The text nodes that can be searched, in runs that are matched as one text: the nodes next to each
+     * other in one block that all have the Find formatting. Braille is skipped; math and other text
+     * without the Find formatting end a run.
+     */
+    private fun textRuns(): List<List<Text>> {
+        val xpathContext = XPathContext("dtb", man.doc.rootElement.namespaceURI)
+        val texts = man.doc.query("//text()", xpathContext).filterIsInstance<Text>()
+        val runs = ArrayList<MutableList<Text>>()
+        var lastBlock: Element? = null
+        var broken = true
+        for (tn in texts) {
+            if (SearchUtils.isBraille(tn)) {
+                continue
+            }
+            val searchable = SearchUtils.checkCorrectAttributes(tn, click)
+                    && (tn.parent as Element).localName != "doctitle"
+                    && !MathModuleUtils.isMath(tn)
+            if (!searchable) {
+                broken = true
+                continue
+            }
+            val block = tn.findBlockOrNull()
+            if (broken || block == null || block !== lastBlock) {
+                runs += ArrayList<Text>()
+            }
+            runs.last() += tn
+            lastBlock = block
+            broken = false
+        }
+        return runs
+    }
+
+    /**
+     * The matches in a run's joined text. With no Find text only the formatting is searched for, so each
+     * node of the run is one whole match (unless it is only white space).
+     */
+    private fun matchesIn(joined: String, run: List<Text>, starts: List<Int>): List<SearchUtils.StartEndPair> =
+        if (click.settings.findString.isNullOrEmpty()) {
+            run.indices.filter { run[it].value.isNotBlank() }.map { SearchUtils.StartEndPair(starts[it], starts[it + 1]) }
+        } else {
+            SearchUtils.matchPhrase(
+                joined, click.settings.findString!!, click.settings.isFindCaseSensitive, click.settings.isWholeWord
+            ).indices
+        }
 
     /** Changes the emphasis of the replaced text only, the same way Replace does */
     private fun replaceAllEmphasis(nodeArray: List<Node>): List<Node> {
-        val replaced = nodeArray.flatMap { node ->
-            SearchUtils.splitAtRanges(node as Text, replacedRanges[node].orEmpty())
+        val replaced = nodeArray.filterIsInstance<Text>().flatMap { node ->
+            SearchUtils.splitAtRanges(node, replacedRanges[node].orEmpty())
         }
         replaced.forEach { SearchUtils.modifyEmphasis(it, click.settings.replaceEmphasisFormatting) }
         return SearchUtils.cleanEmptyInlineAttributes(replaced.map { it.parent })
     }
-
-    /**
-     * The matches of [phrase] in [text]. With no Find text only the formatting is searched for, so a text
-     * node that has the Find formatting is one whole match (unless it is only white space).
-     */
-    private fun matchesOf(text: String, phrase: String): SearchUtils.MatchObject =
-        if (phrase.isEmpty()) {
-            SearchUtils.MatchObject(text).apply {
-                if (text.isNotBlank()) add(SearchUtils.StartEndPair(0, text.length))
-            }
-        } else {
-            SearchUtils.matchPhrase(text, phrase, click.settings.isFindCaseSensitive, click.settings.isWholeWord)
-        }
 
     private fun replaceAllContainers(nodeArray: List<Node>) {
         //Turns out it's not this simple.
@@ -160,7 +208,7 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
     private fun replaceAllStyles(styleFormatting: StyleFormatting, nodeArray: List<Node>): List<Node> {
         val newArray: MutableList<Node> = ArrayList()
         for (value in nodeArray) {
-            var node: Node? = value.parent
+            var node: Node? = value
             while (node != null && !BBX.BLOCK.isA(node)) {
                 node = node.parent
             }

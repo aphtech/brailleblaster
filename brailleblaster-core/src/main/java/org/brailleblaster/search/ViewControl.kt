@@ -17,8 +17,6 @@ package org.brailleblaster.search
 
 import nu.xom.*
 import org.brailleblaster.bbx.BBX
-import org.brailleblaster.bbx.BBXUtils
-import org.brailleblaster.bbx.findBlock
 import org.brailleblaster.math.mathml.MathMLElement
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.braille.mapping.elements.TableTextMapElement
@@ -32,8 +30,6 @@ import org.brailleblaster.search.SearchUtils.isBraille
 import org.brailleblaster.search.SearchUtils.matchPhrase
 import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.internal.xml.XMLHandler
-import org.brailleblaster.utd.utils.stripUTDRecursive
-import org.brailleblaster.util.Utils.insertChildCountSafe
 
 class ViewControl(val m: Manager, val click: Click) {
     /**
@@ -312,86 +308,4 @@ class ViewControl(val m: Manager, val click: Click) {
             val currentIndex = m.mapList.getNodeIndex(m.mapList.getClosest(click.initialView.cursorOffset, true))
             return (0..currentIndex).mapNotNull { m.mapList[it].node }
         }
-
-    fun acrossNodeReplace(array: Array<TextMapElement>, x: Int, y: Int): Node {
-        val sBefore = StringBuilder()
-        val sTheNode = StringBuilder()
-        val sAfter = StringBuilder()
-        var pastX = false
-        var pastY = false
-        for (textMapElement in array) {
-            val start = textMapElement.getStart(m.mapList)
-            val end = textMapElement.getEnd(m.mapList)
-            if (end < 1) {
-                SearchController.log.debug("Text node is one character.")
-                continue
-            }
-            val string = m.textView.getText(start, end - 1)
-            if (!pastY) {
-                // is y in this node?
-                if (end >= y) {
-                    // y is in this node
-                    sTheNode.append(string, 0, y - start)
-                    sAfter.append(string.substring(y - start))
-                    pastY = true
-                } else if (!pastX) {
-                    // is x in this node?
-                    if (end >= x) {
-                        // x is in this node
-                        sBefore.append(string, 0, x - start)
-                        sTheNode.append(string.substring(x - start))
-                        pastX = true
-                    } else {
-                        sBefore.append(string)
-                    }
-                }
-            } else if (!pastX) {
-                // is x in this node?
-                if (end >= x) {
-                    // x is in this node
-                    sBefore.append(string, 0, end - x)
-                    sTheNode.append(string.substring(end - x))
-                    pastX = true
-                } else {
-                    sBefore.append(string)
-                }
-            }
-        }
-        val before = Text(sBefore.toString().replace("\r".toRegex(), "").replace("\n".toRegex(), ""))
-        val theNode = Text(sTheNode.toString().replace("\r".toRegex(), "").replace("\n".toRegex(), ""))
-        val after = Text(sAfter.toString().replace("\r".toRegex(), "").replace("\n".toRegex(), ""))
-        // juggle the xml
-        val blocks: MutableList<Element> = ArrayList()
-        for (textMapElement in array) {
-            val block = textMapElement.node.findBlock()
-            if (!blocks.contains(block)) {
-                blocks.add(block)
-            }
-        }
-        val parent = blocks[0]
-        var index = BBXUtils.getIndexInBlock(array[0].node)
-        if (before.value.isNotEmpty()) {
-            insertChildCountSafe(parent, before, index++)
-        }
-        insertChildCountSafe(parent, theNode, index++)
-        if (after.value.isNotEmpty()) {
-            insertChildCountSafe(parent, after, index)
-        }
-        for (tme in array) {
-            tme.node.detach()
-        }
-        parent.stripUTDRecursive()
-        if (blocks.size > 1) {
-            for (block in blocks) {
-                block.stripUTDRecursive()
-                repeat(block.childCount) {
-                    val n = block.getChild(0)
-                    n.detach()
-                    parent.appendChild(n)
-                }
-            }
-        }
-
-        return theNode
-    }
 }
