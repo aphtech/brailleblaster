@@ -375,6 +375,48 @@ public class FindReplaceReplaceAllTest {
         assertEquals(bb.textViewTools.getTextStripped(), "MCDONALD cat. McDonald dog. McDonald bird.");
     }
 
+    /** With Up selected, Replace changes the matches from the last to the first */
+    @Test
+    public void replaceFollowsUpDirection() {
+        BBTestRunner bb = new BBTestRunner(mixedCase);
+        bb.textViewTools.navigateToEndOfLine();
+        startSearch(bb, "the", "a", false);
+        FindReplaceBotHelper.clickDirectionUp(bb);
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+        assertEquals(bb.textViewTools.getTextStripped(), "THE cat. The dog. a bird.");
+        FindReplaceBotHelper.clickReplace(bb);
+        assertEquals(bb.textViewTools.getTextStripped(), "THE cat. A dog. a bird.");
+        assertSelection(bb, 0, 3);
+    }
+
+    /** Replace with no match selected finds the next match and leaves it for the next Replace */
+    @Test
+    public void replaceWithoutAMatchSelectedFindsFirst() {
+        BBTestRunner bb = new BBTestRunner(mixedCase);
+        bb.textViewTools.navigate(5);
+        startSearch(bb, "the", "a", false);
+        FindReplaceBotHelper.clickReplace(bb);
+        assertEquals(bb.textViewTools.getTextStripped(), "THE cat. The dog. the bird.");
+        assertSelection(bb, 9, 12);
+        FindReplaceBotHelper.clickReplace(bb);
+        assertEquals(bb.textViewTools.getTextStripped(), "THE cat. A dog. the bird.");
+    }
+
+    /** Replace moves past inserted text that holds more than one match */
+    @Test
+    public void replaceSkipsEveryMatchInTheInsertedText() {
+        assertEquals(replaceText(mixedCase, "the", "the the", false, 3),
+                "THE THE cat. The the dog. the the bird.");
+    }
+
+    private static void assertSelection(BBTestRunner bb, int start, int end) {
+        ViewTestRunner.doPendingSWTWork();
+        org.eclipse.swt.graphics.Point selection = bb.textViewTools.widget.getSelection();
+        assertEquals(selection.x, start, "selection start");
+        assertEquals(selection.y, end, "selection end");
+    }
+
     private static String replaceAllText(Document doc, String find, String replace, boolean matchCase) {
         BBTestRunner bb = new BBTestRunner(doc);
         startSearch(bb, find, replace, matchCase);

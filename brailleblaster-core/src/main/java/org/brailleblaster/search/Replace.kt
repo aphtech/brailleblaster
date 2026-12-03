@@ -40,55 +40,50 @@ class Replace {
 
         //println("Selected text size: " + m.text.selectedText.size)
 
-        val node: Node? = viewCon.checkToReplaceCurrent()
-
-        if (node != null) {
-            //println("Node is not null")
-            if (!SearchUtils.checkUneditable(node)) {
-                //println("Node is editable")
-                val resumeAt = replaceControl(m, click, domCon, viewCon)
-
-                //Tell the manager the document has changed - but haven't we done this already?
-                m.waitForFormatting(true)
-                //Find Next starts after the replaced text, so it never finds what was just inserted or kept
-                resumeAt?.let { m.textView.setSelection(it.coerceIn(0, m.textView.charCount)) }
-
-                //Update the view state and click object
-                val end = viewCon.currentViewState
-                click.replaced = end
-                //I'm not sure that SavedSearches actually works as expected
-                SavedSearches.addToMemory(click)
-
-                //Find the next match from the cursor, with search state made after replacing: the old
-                //state still lists the nodes that replacing split or removed
-                val next = Click(click.settings, end, true)
-                return Find().find(m, next, DOMControl(next), ViewControl(m, next))
-            } else {
-                return false
-            }
-        } else {
-            //println("Node is null, returning false")
+        //When the selection isn't a match, find the next one; the next Replace changes it
+        val node: Node = viewCon.checkToReplaceCurrent() ?: return Find().find(m, click)
+        if (SearchUtils.checkUneditable(node)) {
             return false
         }
+        val resumeAt = replaceControl(m, click, domCon, viewCon)
+
+        //Tell the manager the document has changed - but haven't we done this already?
+        m.waitForFormatting(true)
+        //The next search starts after the replaced text (before it when going up), so it never
+        //finds what was just inserted or kept
+        val forward = click.settings.isSearchForward
+        resumeAt?.let { (start, end) ->
+            m.textView.setSelection((if (forward) end else start).coerceIn(0, m.textView.charCount))
+        }
+
+        //Update the view state and click object
+        val end = viewCon.currentViewState
+        click.replaced = end
+        //I'm not sure that SavedSearches actually works as expected
+        SavedSearches.addToMemory(click)
+
+        //Find the next match from the cursor, in the dialog's direction, with search state made after
+        //replacing: the old state still lists the nodes that replacing split or removed
+        return Find().find(m, Click(click.settings, end, true))
     }
 
 
     /**
-     * The "Brains" of the replace function. Replaces the selected match and returns the view offset
-     * just after the replaced text, where Find Next should continue (null to leave the cursor alone).
+     * The "Brains" of the replace function. Replaces the selected match and returns the view offsets
+     * of the replaced text, where the next search continues (null to leave the cursor alone).
      */
-    private fun replaceControl(m: Manager, click: Click, domCon: DOMControl, viewCon: ViewControl): Int? {
+    private fun replaceControl(m: Manager, click: Click, domCon: DOMControl, viewCon: ViewControl): Pair<Int, Int>? {
         val selection: Point = m.textView.selection
         val array: Array<TextMapElement> = m.mapList.getElementsOneByOne(selection.x, selection.y).toTypedArray()
         val acrossNodes = array.size > 1
         val nodeList: MutableList<Node> = ArrayList()
-        var resumeAt: Int? = null
+        var resumeAt: Pair<Int, Int>? = null
 
         val replaceString = click.settings.replaceString.orEmpty()
         if (replaceString.isEmpty() && click.settings.replaceHasAttributes()) {
             //Replacing formatting only: keep the text, and format just the matched part of each node
             nodeList += splitToSelection(m, array, selection, domCon)
-            resumeAt = selection.y
+            resumeAt = selection.x to selection.y
         } else if (click.settings.findHasText() || replaceString.isNotEmpty()) {
             //With an empty Replace With box and no formatting this deletes the match, like Replace All
             //Same capitalization rule as Replace All, worked out from the text being replaced
@@ -122,7 +117,7 @@ class Replace {
                 result = result.findBlock()
             }
             nodeList.add(result)
-            resumeAt = selection.x + inserted.length
+            resumeAt = selection.x to selection.x + inserted.length
         } else {
             //Nothing to replace with: the dialog refuses this, so nothing changes
             for (textMapElement in array) {
