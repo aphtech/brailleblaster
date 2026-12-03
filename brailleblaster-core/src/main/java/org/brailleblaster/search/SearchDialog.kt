@@ -28,17 +28,13 @@ import org.brailleblaster.perspectives.mvc.menu.SharedItem
 import org.brailleblaster.perspectives.mvc.menu.TopMenu
 import org.brailleblaster.perspectives.mvc.modules.misc.TableSelectionModule.Companion.displayInvalidTableMessage
 import org.brailleblaster.search.SavedSearches.findSize
-import org.brailleblaster.search.SavedSearches.lastMemory
 import org.brailleblaster.search.SavedSearches.replaceSize
 import org.brailleblaster.search.SearchCriteria.*
 import org.brailleblaster.search.SearchUtils.inTable
 import org.brailleblaster.search.SearchUtils.isContainerStyle
 import org.brailleblaster.tools.MenuTool
-import org.brailleblaster.tools.RepeatSearchTool
 import org.brailleblaster.utd.Style
 import org.brailleblaster.utd.properties.EmphasisType.Companion.getEmphasisType
-import org.brailleblaster.util.Notify
-import org.brailleblaster.util.Notify.notify
 import org.brailleblaster.utils.swt.EasySWT
 import org.brailleblaster.utils.swt.EasySWT.addSelectionListener
 import org.brailleblaster.utils.swt.EasySWT.makeCheckBox
@@ -79,7 +75,6 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
     private var sc = SearchCriteria()
     private val location = Point.WithMonitor(0, 0, Display.getCurrent().primaryMonitor)
 
-    private var findObj: Find? = null
     private var replaceObj: Replace? = null
 
     init {
@@ -93,7 +88,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
                     get() = TopMenu.EDIT
 
                 override val title: String
-                    get() = SearchConstants.SEARCH
+                    get() = SearchConstants.FIND_MENU
 
                 override val accelerator: Int
                     get() = SWT.MOD1 + 'F'.code
@@ -110,8 +105,8 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
                 }
             }
             MenuManager.add(searchTool)
-
-            MenuManager.add(RepeatSearchTool)
+            //F3 / Shift+F3 are keyboard only, not menu items
+            FindRepeater.installKeyFilter(Display.getCurrent())
         }
     }
 
@@ -127,7 +122,6 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
 
     private fun createContents() {
         sc = if (SavedSearches.lastSettings == null) SearchCriteria() else SavedSearches.lastSettings!!
-        findObj = Find()
         replaceObj = Replace()
         createBetterUI()
     }
@@ -229,17 +223,12 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
             }
         })
 
-        //Forward / Backward radio buttons.
+        //Down / Up radio buttons, as in Word. Find Next searches in this direction.
         val directionGroup = makeGroup(Companion.shell, 0, 2, true)
-        val directionsData = GridData(SWT.FILL, SWT.CENTER, true, true, 1, 2)
-        directionsData.exclude = true
-        directionGroup.layoutData = directionsData
-        directionGroup.text = "Direction: "
-        //TODO: Logic for direction does not yet exist in the v2.1 SearchController
-        directionGroup.isVisible = false
+        directionGroup.text = SearchConstants.DIRECTION
 
         val fwdButton = makeRadioButton(
-            directionGroup, SearchConstants.FORWARD, 1
+            directionGroup, SearchConstants.DOWN, 1
         ) {}
         fwdButton.selection = sc.isSearchForward
         addSelectionListener(
@@ -250,7 +239,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
             }
         }
         val revButton = makeRadioButton(
-            directionGroup, SearchConstants.BACKWARD, 1
+            directionGroup, SearchConstants.UP, 1
         ) {}
         revButton.selection = !sc.isSearchForward
         addSelectionListener(
@@ -287,7 +276,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         //Maybe add a Find All button that counts the number of found instances?
         val searchGroup = makeGroup(Companion.shell, 0, 3, false)
         val findButton = makePushButton(
-            searchGroup, SearchConstants.FIND, 1
+            searchGroup, SearchConstants.FIND_NEXT, 1
         ) {}
         Companion.shell!!.defaultButton = findButton
         findButton.addSelectionListener(object : SelectionAdapter() {
@@ -322,7 +311,6 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         resetButton.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
                 sc.reset()
-                findObj!!.clickCount = 0
                 replaceObj!!.replaceClickCount = 0
                 findCombo!!.text = ""
                 replaceCombo!!.text = ""
@@ -738,58 +726,25 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         get() = Companion.shell
 
     private fun search() {
-        //SearchController.logIt("search clicked");
         m = rightManager
-        m!!.waitForFormatting(true)
-
-        //SearchController.logIt("done waiting for formatting");
-        val index = m!!.text.view.caretOffset
-        val tme = m!!.mapList.getClosest(index, true)
-        val section = m!!.getSection(tme)
-        val before = ViewState(index, section, tme)
-        if (m!!.text.currentElement == null) {
-            m!!.text.setCurrentElement(tme.getStart(m!!.mapList))
-        }
         sc.findString = removeBlackBox(findCombo!!.text)
         sc.replaceString = null
-        click = Click(sc, before, false)
-        if (!isValidClick(click!!)) {
+        if (!sc.findHasAttributes() && !sc.findHasText()) {
             return
         }
+        val forward = sc.isSearchForward
+        val index = m!!.text.view.caretOffset
+        val section = m!!.getSection(m!!.mapList.getClosest(index, true))
 
-        val found = findObj!!.find(m!!, click!!)
+        val found = FindRepeater.find(m!!, sc)
 
-        if (!found && (index == 0 && section == 0)) {
-            SearchNotices().wordNotFoundMessage(parent, findCombo)
-        } else if (!found) {
-            SearchNotices().endOfDoc(parent, "beginning", m!!)
-        } else {
+        if (found) {
+            SavedSearches.recordFind(sc)
             Companion.shell!!.setFocus()
-        }
-    }
-
-    fun repeatLastSearch() {
-        //Does anyone actually use this feature?
-        if (m == null) {
-            return
-        }
-        m!!.waitForFormatting(true)
-        click = lastMemory
-        if (click == null) {
-            notify(SearchConstants.NO_SEARCHES_IN_MEMORY, Notify.ALERT_SHELL_NAME)
-            return
-        }
-        click!!.initialView.cursorOffset = m!!.textView.caretOffset
-        click!!.initialView.mapElement = m!!.mapList.getClosest(click!!.initialView.cursorOffset, true)
-        click!!.initialView.section = m!!.getSection(click!!.initialView.mapElement)
-        if (m!!.text.currentElement == null) {
-            m!!.text.setCurrentElement(click!!.initialView.mapElement.getStart(m!!.mapList))
-        }
-
-        if (click!!.isReplace) {
-            replace()
+        } else if (forward && index == 0 && section == 0) {
+            SearchNotices().wordNotFoundMessage(parent, findCombo)
         } else {
-            search()
+            SearchNotices().endOfDoc(parent, FindRepeater.endOfDocMessage(forward), m!!)
         }
     }
 
@@ -818,6 +773,10 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
 
     companion object {
         private var shell: Shell? = null
+
+        /** True when [candidate] is the open Find and Replace dialog. */
+        fun isDialogShell(candidate: Shell): Boolean = candidate === shell && !candidate.isDisposed
+
         private const val NB_SPACE = "\u00a0" //Nonbreaking space
         private const val BLACK_BOX = "\u25a0" //Literally the black square unicode char
     }

@@ -53,7 +53,6 @@ import org.brailleblaster.perspectives.mvc.events.XMLCaretEvent;
 import org.brailleblaster.perspectives.mvc.modules.misc.*;
 import org.brailleblaster.printers.PrintPreview;
 import org.brailleblaster.printers.PrintersManager;
-import org.brailleblaster.search.SearchDialog;
 import org.brailleblaster.settings.UTDManager;
 import org.brailleblaster.settings.ui.BrailleSettingsDialog;
 import org.brailleblaster.settings.ui.EmbosserSettingsTab;
@@ -350,11 +349,6 @@ public class Manager extends Controller {
     private void initializeDocumentTab() {
         viewManager.setTabList();
         getWpManager().getShell().layout();
-    }
-
-    public void repeatLastSearch() {
-        SearchDialog search = Objects.requireNonNull(simpleManager.getModule(SearchDialog.class));
-        search.repeatLastSearch();
     }
 
     public boolean isTableSelected() {
