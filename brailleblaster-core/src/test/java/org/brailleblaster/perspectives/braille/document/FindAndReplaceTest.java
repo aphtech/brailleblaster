@@ -122,6 +122,30 @@ public class FindAndReplaceTest {
         assertEquals(bb.textViewTools.getTextStripped(), replaced);
     }
 
+    /** Reset clears Match Case and Direction on screen too, and the boxes then work as shown */
+    @Test
+    public void resetClearsTheOptions() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("", "<p>Word word</p>"));
+        FindReplaceBotHelper.closeDialogs();
+        FindReplaceBotHelper.openDialog(bb);
+        SWTBot bot = bb.activeShell().bot();
+        bot.checkBox(SearchConstants.MATCH_CASE).click();
+        bot.checkBox(SearchConstants.WHOLE_WORD).click();
+        FindReplaceBotHelper.clickDirectionUp(bb);
+        FindReplaceBotHelper.clickReset(bb);
+
+        bot = bb.activeShell().bot();
+        Assert.assertFalse(bot.checkBox(SearchConstants.MATCH_CASE).isChecked(), "Match Case");
+        Assert.assertFalse(bot.checkBox(SearchConstants.WHOLE_WORD).isChecked(), "Whole Word");
+        Assert.assertTrue(bot.radio(SearchConstants.DOWN).isSelected(), "Down");
+
+        // Checking Match Case now turns it on
+        bot.checkBox(SearchConstants.MATCH_CASE).click();
+        findBox(bb).setText("word");
+        FindReplaceBotHelper.clickFind(bb);
+        assertSelection(bb, 5, 9);
+    }
+
     /*
      * Ticket 4436: Find Next goes through every match in order
      */

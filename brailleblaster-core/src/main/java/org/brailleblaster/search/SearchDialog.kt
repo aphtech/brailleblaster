@@ -258,7 +258,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         matchCase.selection = sc.isFindCaseSensitive
         matchCase.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
-                sc.isFindCaseSensitive = !sc.isFindCaseSensitive
+                sc.isFindCaseSensitive = matchCase.selection
             }
         })
 
@@ -268,7 +268,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         matchWord.selection = sc.isWholeWord
         matchWord.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
-                sc.isWholeWord = !sc.isWholeWord
+                sc.isWholeWord = matchWord.selection
             }
         })
 
@@ -311,6 +311,12 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         resetButton.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
                 sc.reset()
+                //Show what reset cleared, so the boxes and the search agree
+                matchCase.selection = false
+                matchWord.selection = false
+                sc.isSearchForward = true
+                fwdButton.selection = true
+                revButton.selection = false
                 replaceObj!!.replaceClickCount = 0
                 findCombo!!.text = ""
                 replaceCombo!!.text = ""
