@@ -338,6 +338,28 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         Companion.shell!!.layout()
         Companion.shell!!.pack()
         loadSearchesIntoCombos()
+        showSavedFormatting()
+    }
+
+    /**
+     * The dialog reopens with the last search's settings, formatting included: list that formatting, so a
+     * search isn't narrowed by formatting the dialog doesn't show.
+     */
+    private fun showSavedFormatting() {
+        val find = sc.findStyleFormatting.map { (if (it.isNot) "Not " else "") + (getBanaStyles()[it.style] ?: it.style) } +
+                sc.findEmphasisFormatting.map { it.toString() } +
+                sc.findContainerFormatting.map { (if (it.isNot) "Not " else "") + it.name }
+        val replace = listOfNotNull(sc.replaceStyleFormatting).map { (getBanaStyles()[it.style] ?: it.style) } +
+                sc.replaceEmphasisFormatting.map { (if (it.isNot) "Remove " else "") + it.emphasis.longName } +
+                sc.replaceContainerFormatting.map { (if (it.isNot) "Remove " else "") + it.name }
+        listOf(findList!! to find, replaceList!! to replace)
+            .filter { (_, items) -> items.isNotEmpty() }
+            .forEach { (list, items) ->
+                list.removeAll()
+                items.forEach { list.add(it) }
+            }
+        Companion.shell!!.layout()
+        Companion.shell!!.pack()
     }
 
     //Taken from V2. The boolean isFind is true when making this group for the Find section, and false for Replace.

@@ -197,6 +197,23 @@ public class FindReplaceReplaceAllTest {
         assertEquals(emphasized(bb), List.of("first:[BOLD, ITALICS]", "second:[BOLD]"));
     }
 
+    /** The dialog reopens with the last search's formatting, and must show it */
+    @Test
+    public void reopenedDialogShowsSavedFormatting() {
+        BBTestRunner bb = new BBTestRunner(alreadyBold);
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindEmphasis(bb, EmphasisType.BOLD);
+        addReplaceEmphasis(bb, EmphasisType.ITALICS, false);
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickClose(bb);
+
+        FindReplaceBotHelper.openDialog(bb);
+        SWTBot bot = bb.activeShell().bot();
+        assertEquals(bot.list(0).getItems(), new String[]{EmphasisType.BOLD.getLongName()});
+        assertEquals(bot.list(1).getItems(), new String[]{EmphasisType.ITALICS.getLongName()});
+    }
+
     /** Match Case: only "word" matches, and the replacement goes in as typed */
     @Test
     public void replaceAllCaseSensitive() {
