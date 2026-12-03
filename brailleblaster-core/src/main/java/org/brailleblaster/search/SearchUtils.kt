@@ -57,61 +57,50 @@ object SearchUtils {
     }
 
     /**
-     * Uses Java Matcher. Put all edge cases here.
-     *
-     * @param viewString
-     * @return
+     * Finds every match of the Find text (or, with [matchReplace], the Replace With text) in [viewString],
+     * using the Match Case and Whole Word settings of [click]. See [phrasePattern] for how the text is matched.
      */
     @JvmStatic
-    fun matchPhrase(viewString: String, click: Click, matchReplace: Boolean): MatchObject {
-        //System.out.println("SearchUtils.MatchPhrase " + (matchReplace ? " Replacing " : "") + view);
-        var view = viewString
-        var phrase =
-            requireNotNull(if (matchReplace) click.settings.replaceString else click.settings.findString)
-        if (!click.settings.isFindCaseSensitive) {
-            view = view.lowercase(Locale.getDefault())
-            phrase = phrase.lowercase(Locale.getDefault())
-        }
-        if (phrase.contains('\'')) {
-            view = view.replace("\u2019".toRegex(), "'")
-            phrase = phrase.replace("'".toRegex(), "'")
-        }
-        //Had a nice fix to this jumbled code; got lost in my git mixup...
-        val whitespace = "\\s+"
-        val words = phrase.split("\\s+".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-        var s: StringBuilder
-        if (phrase.contains('(') || phrase.contains(')') || phrase.contains('*')
-            || phrase.contains('$') || phrase.contains('.') || phrase.contains('+') || phrase.contains('?')
-        ) {
-            /*
-       * dollar sign, left and right parenthesis, asterisk, period, plus
-       * sign, question mark
-       */
-            s = StringBuilder(Pattern.quote(phrase))
-        } else { //No special chars
-            s = StringBuilder(words[0])
-            for (word in words.drop(1)) {
-                s.append(whitespace)
-                s.append(word)
-            }
-            if (phrase.length > 1 && phrase[phrase.length - 1] == ' ') {
-                s.append(whitespace)
-            }
-            if (click.settings.isWholeWord) {
-                s = StringBuilder("\\b$s\\b")
+    fun matchPhrase(viewString: String, click: Click, matchReplace: Boolean): MatchObject =
+        matchPhrase(
+            viewString,
+            requireNotNull(if (matchReplace) click.settings.replaceString else click.settings.findString),
+            click.settings.isFindCaseSensitive,
+            click.settings.isWholeWord
+        )
+
+    @JvmStatic
+    fun matchPhrase(viewString: String, phrase: String, matchCase: Boolean, wholeWord: Boolean): MatchObject =
+        MatchObject(viewString).apply {
+            phrasePattern(phrase, matchCase, wholeWord)?.let { pattern ->
+                pattern.matcher(viewString).results().forEach { add(StartEndPair(it.start(), it.end())) }
             }
         }
 
-        val pattern = Pattern.compile(s.toString())
-        val matcher = pattern.matcher(view)
-        val matches = MatchObject(view)
-        if (matcher.find()) {
-            matches.add(StartEndPair(matcher.start(), matcher.end()))
+    // A run of white space, an apostrophe, or a run of any other text. \s is ASCII white space only, so a
+    // non-breaking space in the Find text is literal text.
+    private val PHRASE_TOKEN = Regex("(\\s+)|(['’])|[^\\s'’]+")
+    private const val WORD_CHAR = """[\p{L}\p{M}\p{N}_]"""
+
+    /**
+     * The pattern for finding [phrase] as literal text. Any run of white space in [phrase] matches any run of
+     * white space, and a straight or curly apostrophe matches either one. Without [matchCase] capitalization is
+     * ignored. With [wholeWord] the match can't have a letter, digit or underscore just before or after it; this
+     * works next to punctuation, where `\b` does not. Returns null for empty [phrase].
+     */
+    @JvmStatic
+    fun phrasePattern(phrase: String, matchCase: Boolean, wholeWord: Boolean): Pattern? {
+        if (phrase.isEmpty()) return null
+        val body = PHRASE_TOKEN.findAll(phrase).joinToString("") { token ->
+            when {
+                token.groups[1] != null -> "\\s+"
+                token.groups[2] != null -> "['’]"
+                else -> Pattern.quote(token.value)
+            }
         }
-        while (matcher.find()) { //Why a while loop here?
-            matches.add(StartEndPair(matcher.start(), matcher.end()))
-        }
-        return matches
+        val regex = if (wholeWord) "(?<!$WORD_CHAR)(?:$body)(?!$WORD_CHAR)" else body
+        val flags = if (matchCase) 0 else Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
+        return Pattern.compile(regex, flags)
     }
 
     /**
