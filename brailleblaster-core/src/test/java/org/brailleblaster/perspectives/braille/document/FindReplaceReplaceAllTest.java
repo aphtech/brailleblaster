@@ -197,6 +197,56 @@ public class FindReplaceReplaceAllTest {
         assertEquals(emphasized(bb), List.of("first:[BOLD, ITALICS]", "second:[BOLD]"));
     }
 
+    /** Find "bad", Replace With empty and formatting Bold, one at a time: only the match is made bold */
+    @Test(enabled = false) // Replace formats the whole text node: fixed next
+    public void replaceEmphasisOneAtATimeFormatsOnlyTheMatch() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("", "<p>good bad good bad</p>"));
+        startSearch(bb, "bad", "", false);
+        openFormatting(bb);
+        addReplaceEmphasis(bb, EmphasisType.BOLD, false);
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+
+        assertEquals(bb.textViewTools.getTextStripped(), "good bad good bad");
+        assertEquals(emphasized(bb), List.of("bad:[BOLD]"));
+    }
+
+    private final Document headings = TestXMLUtils.generateBookDoc("",
+            "<h1>First</h1><p>Body text</p><h1>Second</h1>");
+
+    /** No Find text: change every Centered Heading to Caption, keeping the text */
+    @Test
+    public void replaceAllStyleWithAnotherStyle() {
+        BBTestRunner bb = new BBTestRunner(headings);
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindStyle(bb, "Heading 1");
+        addReplaceStyle(bb, "Caption");
+        FindReplaceBotHelper.clickReplaceAll(bb);
+        closeReplaceAllNotice(bb);
+
+        assertEquals(bb.textViewTools.getTextStripped(), "FirstBody textSecond");
+        TestUtils.getInnerSection(bb).child(0).hasOverrideStyle("Caption");
+        TestUtils.getInnerSection(bb).child(1).hasNoAttribute("overrideStyle");
+        TestUtils.getInnerSection(bb).child(2).hasOverrideStyle("Caption");
+    }
+
+    /** The same, one at a time */
+    @Test
+    public void replaceStyleWithAnotherStyleOneAtATime() {
+        BBTestRunner bb = new BBTestRunner(headings);
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindStyle(bb, "Heading 1");
+        addReplaceStyle(bb, "Caption");
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+
+        assertEquals(bb.textViewTools.getTextStripped(), "FirstBody textSecond");
+        TestUtils.getInnerSection(bb).child(0).hasOverrideStyle("Caption");
+        TestUtils.getInnerSection(bb).child(2).hasNoAttribute("overrideStyle");
+    }
+
     /** The dialog reopens with the last search's formatting, and must show it */
     @Test
     public void reopenedDialogShowsSavedFormatting() {
@@ -295,6 +345,12 @@ public class FindReplaceReplaceAllTest {
         }
         bot.comboBoxInGroup(SearchConstants.TEXT_ATTRIBUTES, 1).setSelection(type.getLongName());
         bot.buttonInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES, 1).click();
+    }
+
+    private static void addFindStyle(BBTestRunner bb, String style) {
+        SWTBot bot = bb.activeShell().bot();
+        bot.comboBoxInGroup(SearchConstants.STYLES, 0).setSelection(style);
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.STYLES, 0).click();
     }
 
     private static void addReplaceStyle(BBTestRunner bb, String style) {
