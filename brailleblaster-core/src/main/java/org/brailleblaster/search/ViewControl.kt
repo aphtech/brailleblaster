@@ -221,17 +221,7 @@ class ViewControl(val m: Manager, val click: Click) {
                         + " at " + pair.start + buffer + ", " + pair.end + buffer)
             )
 
-            val list = m.mapList.getElementInSelectedRange(pair.start + buffer, pair.end + buffer)
-            var current = true
-            for (mapElement in list) {
-                if (!(possiblesCorrectAttributes.contains(mapElement.node)
-                            || mapElement is TableTextMapElement || mapElement is MathMLElement)
-                ) {
-                    current = false
-                    break
-                }
-            }
-            if (current) {
+            if (isAllowedMatch(pair.start + buffer, pair.end + buffer, possiblesCorrectAttributes)) {
                 m.textView.topIndex = m.textView.getLineAtOffset(pair.start + buffer)
                 logIt(
                     "highlighting match pair " + m.textView.getText(pair.start + buffer, pair.end + buffer)
@@ -271,10 +261,14 @@ class ViewControl(val m: Manager, val click: Click) {
         return true
     }
 
+    /**
+     * True when every node the match covers is one that can match. The range lookup also gives the element
+     * that ends where the match starts; it isn't part of the match, so it doesn't count.
+     */
     private fun isAllowedMatch(start: Int, end: Int, possiblesCorrectAttributes: List<Node?>): Boolean =
-        m.mapList.getElementInSelectedRange(start, end).all {
-            possiblesCorrectAttributes.contains(it.node) || it is TableTextMapElement || it is MathMLElement
-        }
+        m.mapList.getElementInSelectedRange(start, end)
+            .filter { it.getEnd(m.mapList) > start }
+            .all { possiblesCorrectAttributes.contains(it.node) || it is TableTextMapElement || it is MathMLElement }
 
     fun getNodeFromBeginning(section: Int): List<Node> {
         val array: MutableList<Node> = ArrayList()

@@ -244,6 +244,18 @@ public class FindAndReplaceTest {
         assertSelection(bb, 10, 14);
     }
 
+    /** Find Next moves to a match that starts where the last one ended, in the next bold run */
+    @Test
+    public void findNextInAdjacentRuns() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("",
+                "<strong>bold</strong><strong>bold</strong>"));
+        FindReplaceBotHelper.startSearch(bb, "bold", "", false);
+        FindReplaceBotHelper.clickFind(bb);
+        assertSelection(bb, 0, 4);
+        FindReplaceBotHelper.clickFind(bb);
+        assertSelection(bb, 4, 8);
+    }
+
     @Test
     public void repeatSearchDoesNothingBeforeAFind() {
         BBTestRunner bb = new BBTestRunner(repeat);
