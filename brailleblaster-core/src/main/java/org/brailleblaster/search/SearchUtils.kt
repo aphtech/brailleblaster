@@ -19,11 +19,13 @@ import nu.xom.Element
 import nu.xom.Node
 import nu.xom.Text
 import org.brailleblaster.bbx.BBX
+import org.brailleblaster.bbx.findBlockOrNull
 import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.mvc.modules.misc.StylesMenuModule
 import org.brailleblaster.search.SearchCriteria.*
 import org.brailleblaster.utd.internal.xml.XMLHandler
+import org.brailleblaster.utd.internal.xml.shallowcopy
 import org.brailleblaster.utd.internal.xml.splitNode
 import org.brailleblaster.utd.properties.EmphasisType
 import org.brailleblaster.utd.properties.UTDElements
@@ -31,9 +33,8 @@ import org.brailleblaster.utd.utils.stripUTDRecursive
 import org.brailleblaster.utils.xom.childNodes
 import org.brailleblaster.util.Notify
 import org.brailleblaster.util.Notify.notify
-import java.util.*
+import java.util.EnumSet
 import java.util.regex.Pattern
-import kotlin.math.min
 
 object SearchUtils {
     //TODO: What is the full list of containers we want?
@@ -57,61 +58,111 @@ object SearchUtils {
     }
 
     /**
-     * Uses Java Matcher. Put all edge cases here.
-     *
-     * @param viewString
-     * @return
+     * Finds every match of the Find text (or, with [matchReplace], the Replace With text) in [viewString],
+     * using the Match Case and Whole Word settings of [click]. See [phrasePattern] for how the text is matched.
      */
     @JvmStatic
-    fun matchPhrase(viewString: String, click: Click, matchReplace: Boolean): MatchObject {
-        //System.out.println("SearchUtils.MatchPhrase " + (matchReplace ? " Replacing " : "") + view);
-        var view = viewString
-        var phrase =
-            requireNotNull(if (matchReplace) click.settings.replaceString else click.settings.findString)
-        if (!click.settings.isFindCaseSensitive) {
-            view = view.lowercase(Locale.getDefault())
-            phrase = phrase.lowercase(Locale.getDefault())
-        }
-        if (phrase.contains('\'')) {
-            view = view.replace("\u2019".toRegex(), "'")
-            phrase = phrase.replace("'".toRegex(), "'")
-        }
-        //Had a nice fix to this jumbled code; got lost in my git mixup...
-        val whitespace = "\\s+"
-        val words = phrase.split("\\s+".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-        var s: StringBuilder
-        if (phrase.contains('(') || phrase.contains(')') || phrase.contains('*')
-            || phrase.contains('$') || phrase.contains('.') || phrase.contains('+') || phrase.contains('?')
-        ) {
-            /*
-       * dollar sign, left and right parenthesis, asterisk, period, plus
-       * sign, question mark
-       */
-            s = StringBuilder(Pattern.quote(phrase))
-        } else { //No special chars
-            s = StringBuilder(words[0])
-            for (word in words.drop(1)) {
-                s.append(whitespace)
-                s.append(word)
-            }
-            if (phrase.length > 1 && phrase[phrase.length - 1] == ' ') {
-                s.append(whitespace)
-            }
-            if (click.settings.isWholeWord) {
-                s = StringBuilder("\\b$s\\b")
+    fun matchPhrase(viewString: String, click: Click, matchReplace: Boolean): MatchObject =
+        matchPhrase(
+            viewString,
+            requireNotNull(if (matchReplace) click.settings.replaceString else click.settings.findString),
+            click.settings.isFindCaseSensitive,
+            click.settings.isWholeWord
+        )
+
+    @JvmStatic
+    fun matchPhrase(viewString: String, phrase: String, matchCase: Boolean, wholeWord: Boolean): MatchObject =
+        MatchObject(viewString).apply {
+            phrasePattern(phrase, matchCase, wholeWord)?.let { pattern ->
+                pattern.matcher(viewString).results().forEach { add(StartEndPair(it.start(), it.end())) }
             }
         }
 
-        val pattern = Pattern.compile(s.toString())
-        val matcher = pattern.matcher(view)
-        val matches = MatchObject(view)
-        if (matcher.find()) {
-            matches.add(StartEndPair(matcher.start(), matcher.end()))
+    // A run of white space, an apostrophe, or a run of any other text. \s is ASCII white space only, so a
+    // non-breaking space in the Find text is literal text.
+    private val PHRASE_TOKEN = Regex("(\\s+)|(['’])|[^\\s'’]+")
+    private const val WORD_CHAR = """[\p{L}\p{M}\p{N}_]"""
+
+    /**
+     * The pattern for finding [phrase] as literal text. Any run of white space in [phrase] matches any run of
+     * white space, and a straight or curly apostrophe matches either one. Without [matchCase] capitalization is
+     * ignored. With [wholeWord] the match can't have a letter, digit or underscore just before or after it; this
+     * works next to punctuation, where `\b` does not. Returns null for empty [phrase].
+     */
+    @JvmStatic
+    fun phrasePattern(phrase: String, matchCase: Boolean, wholeWord: Boolean): Pattern? {
+        if (phrase.isEmpty()) return null
+        val body = PHRASE_TOKEN.findAll(phrase).joinToString("") { token ->
+            when {
+                token.groups[1] != null -> "\\s+"
+                token.groups[2] != null -> "['’]"
+                else -> Pattern.quote(token.value)
+            }
         }
-        while (matcher.find()) { //Why a while loop here?
-            matches.add(StartEndPair(matcher.start(), matcher.end()))
+        val regex = if (wholeWord) "(?<!$WORD_CHAR)(?:$body)(?!$WORD_CHAR)" else body
+        val flags = if (matchCase) 0 else Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
+        return Pattern.compile(regex, flags)
+    }
+
+    /**
+     * The text to put in place of [matched] when replacing it with [replacement], the Replace With text as
+     * the user typed it. Used by both Replace and Replace All, like Microsoft Word:
+     * - With [matchCase], [replacement] is used exactly as typed.
+     * - Otherwise, if [matched] has two or more letters and they are all capitals, [replacement] is made all
+     *   capitals.
+     * - Otherwise, if the first letter of [matched] is a capital, the first letter of [replacement] is made a
+     *   capital, unless a digit comes before it.
+     * - Otherwise [replacement] is used exactly as typed.
+     *
+     * Letters are only ever made capitals; a capital the user typed is never lowercased.
+     */
+    @JvmStatic
+    fun matchReplaceCase(matched: String, replacement: String, matchCase: Boolean): String {
+        if (matchCase) return replacement
+        val letters = matched.filter { it.isUpperCase() || it.isLowerCase() || it.isTitleCase() }
+        return when {
+            letters.isEmpty() -> replacement
+            letters.length > 1 && letters.all { it.isUpperCase() } -> replacement.uppercase()
+            letters.first().isUpperCase() || letters.first().isTitleCase() -> capitalizeFirstLetter(replacement)
+            else -> replacement
         }
-        return matches
+    }
+
+    private fun capitalizeFirstLetter(text: String): String {
+        val i = text.indexOfFirst { it.isLetterOrDigit() }
+        return if (i < 0 || !text[i].isLetter()) text
+        else text.substring(0, i) + text[i].titlecase() + text.substring(i + 1)
+    }
+
+    /**
+     * [text] with each of [matches] replaced by [replacement], its capitalization following that match as
+     * [matchReplaceCase] describes. With a null [replacement] each match is kept as it is.
+     */
+    @JvmStatic
+    fun replaceMatches(text: String, matches: List<StartEndPair>, replacement: String?, matchCase: Boolean): String =
+        replaceMatchesWithRanges(text, matches, replacement, matchCase).first
+
+    /**
+     * Like [replaceMatches], and also returns where each replaced match is in the new text, so formatting
+     * can be put on just those parts.
+     */
+    fun replaceMatchesWithRanges(
+        text: String, matches: List<StartEndPair>, replacement: String?, matchCase: Boolean
+    ): Pair<String, List<StartEndPair>> {
+        val ranges = ArrayList<StartEndPair>()
+        val result = buildString {
+            var last = 0
+            matches.sortedBy { it.start }.forEach { pair ->
+                append(text, last, pair.start)
+                val matched = text.substring(pair.start, pair.end)
+                val inserted = replacement?.let { matchReplaceCase(matched, it, matchCase) } ?: matched
+                ranges += StartEndPair(length, length + inserted.length)
+                append(inserted)
+                last = pair.end
+            }
+            append(text, last, text.length)
+        }
+        return result to ranges
     }
 
     /**
@@ -324,10 +375,14 @@ On node $node"""
         return node
     }
 
-    //Override current emphasis set in the element with a new one.
+    /**
+     * Changes the emphasis of [node] only. When the node shares its emphasis element with other text, the
+     * element is split first, so the rest keeps the emphasis it had.
+     */
     internal fun modifyEmphasis(node: Node, ef: List<EmphasisFormatting>) {
         val addEmphasisEnum = makeEnumFromList(ef, false)
         val removeEmphasisEnum = makeEnumFromList(ef, true)
+        isolateInEmphasis(node)
         val element = node.parent
         if (element is Element) {
             if (BBX.INLINE.EMPHASIS.isA(element)) {
@@ -356,61 +411,93 @@ On node $node"""
     }
 
     /**
-     * this method will change the replace string if the user wants to match the
-     * case of the found word when replacing. there are three cases: all
-     * capitalized, all lowercase, or the first character capitalized and the
-     * rest lowercase
+     * When [node] is in an emphasis element with other children, moves the children before and after it
+     * into copies of the element, so [node] is the only child of its own element.
      */
-    internal fun dealWithReplaceCase(click: Click, nodeString: String) {
-        val findString = Objects.requireNonNull(click.settings.findString)
-        val start = nodeString.lowercase(Locale.getDefault()).indexOf(findString!!.lowercase(Locale.getDefault()))
-        val foundString = nodeString.substring(start, start + findString.length)
-        val replaceString = Objects.requireNonNull(click.settings.replaceString)
-        val newReplaceString = StringBuilder()
-        var allcaps = true
-        val stop = min(replaceString!!.length.toDouble(), foundString.length.toDouble()).toInt()
-
-        for (findchar in foundString.toCharArray()) {
-            if (!Character.isUpperCase(findchar) && Character.isAlphabetic(findchar.code)) {
-                allcaps = false
-                break
-            }
+    private fun isolateInEmphasis(node: Node) {
+        val element = node.parent as? Element ?: return
+        if (!BBX.INLINE.EMPHASIS.isA(element) || element.childCount == 1) {
+            return
         }
-
-        var i = 0
-        var j = 0
-        while (i < stop) {
-            val findChar = foundString[i]
-            val replaceChar = replaceString[j]
-            if (allcaps || (i == 0 && Character.isUpperCase(findChar))) {
-                val converted = replaceChar.uppercaseChar()
-                newReplaceString.append(converted)
-            } else {
-                val converted = replaceChar.lowercaseChar()
-                newReplaceString.append(converted)
-            }
-            i++
-            j++
+        val parent = element.parent
+        //The braille of the element is out of date once it is split
+        (parent as? Element)?.stripUTDRecursive()
+        val at = element.indexOf(node)
+        val before = (0 until at).map { element.getChild(it) }
+        val after = (at + 1 until element.childCount).map { element.getChild(it) }
+        fun moveToCopy(children: List<Node>, index: Int) {
+            if (children.isEmpty()) return
+            val copy = element.shallowcopy()
+            children.forEach { it.detach(); copy.appendChild(it) }
+            parent.insertChild(copy, index)
         }
+        moveToCopy(after, parent.indexOf(element) + 1)
+        moveToCopy(before, parent.indexOf(element))
+    }
 
-        val leftoverChars = replaceString.length - foundString.length
-        if (leftoverChars > 0) {
-            var k = 0
-            var m = foundString.length
-            while (k < leftoverChars) {
-                val leftoverChar = replaceString[m]
-                // if every character so far has been capitalized, keep up the trend
-                val converted = if (allcaps) {
-                    leftoverChar.uppercaseChar()
-                } else {
-                    leftoverChar.lowercaseChar()
-                }
-                newReplaceString.append(converted)
-                k++
-                m++
-            }
+    /** The part of a text node that a match covers, from [from] to [to] in the node's text */
+    class NodePart(val node: Text, val from: Int, val to: Int)
+
+    /**
+     * Replaces a match that can run across several text nodes, given as the part of each node it covers,
+     * in document order. The inserted text goes in the first node, where the match starts, and the
+     * matched text is cut from the others, so each node keeps its own formatting.
+     *
+     * [onEdit] is told of each change: the node, where the changed text ended before the change, and how
+     * much longer the node got.
+     *
+     * @return the first node and where the inserted text is in it
+     */
+    internal fun replaceParts(
+        parts: List<NodePart>, inserted: String, onEdit: (Text, Int, Int) -> Unit = { _, _, _ -> }
+    ): Pair<Text, StartEndPair> {
+        parts.forEachIndexed { i, part ->
+            val put = if (i == 0) inserted else ""
+            val value = part.node.value
+            part.node.value = value.substring(0, part.from) + put + value.substring(part.to)
+            onEdit(part.node, part.to, put.length - (part.to - part.from))
         }
-        click.settings.replaceString = (newReplaceString.toString())
+        val first = parts.first()
+        return first.node to StartEndPair(first.from, first.from + inserted.length)
+    }
+
+    /**
+     * Takes [text] out of the document when replacing left it empty, along with emphasis that has nothing
+     * left in it. Returns the block it was in, or [text] when it isn't empty.
+     */
+    internal fun removeIfEmpty(text: Text): Node {
+        if (text.value.isNotEmpty() || text.parent == null) {
+            return text
+        }
+        val block = text.findBlockOrNull() ?: return text
+        block.stripUTDRecursive()
+        var parent = text.parent
+        text.detach()
+        while (parent is Element && BBX.INLINE.EMPHASIS.isA(parent) && parent.childCount == 0) {
+            val up = parent.parent
+            parent.detach()
+            parent = up
+        }
+        return block
+    }
+
+    /**
+     * Splits [text] at the edges of [ranges] and returns the pieces that the ranges cover, one for each
+     * range that isn't empty.
+     */
+    internal fun splitAtRanges(text: Text, ranges: List<StartEndPair>): List<Text> {
+        val wanted = ranges.filter { it.end > it.start }
+        if (wanted.isEmpty()) {
+            return emptyList()
+        }
+        val cuts = wanted.flatMap { listOf(it.start, it.end) }.filter { it in 1 until text.value.length }
+            .distinct().sorted()
+        if (cuts.isEmpty()) {
+            return listOf(text)
+        }
+        val pieces = text.splitNode(*cuts.toIntArray())
+        val starts = pieces.runningFold(0) { offset, piece -> offset + piece.value.length }
+        return pieces.filterIndexed { i, _ -> wanted.any { it.start == starts[i] } }
     }
 
     /**

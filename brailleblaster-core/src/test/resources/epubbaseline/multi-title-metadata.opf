@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Realistic multi-title/multi-identifier EPUB 3 package metadata fixture, modeled on the
+  title-type/refines example from the EPUB 3.3 specification (https://www.w3.org/TR/epub-33/):
+  a main title and a subtitle, each linked to a "title-type" refinement via "refines", plus a
+  third, alternate-language title, and two dc:identifier elements (only one of which is the
+  publication's unique-identifier).
+-->
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" xml:lang="en" unique-identifier="pub-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="pub-id">urn:isbn:9780000000048</dc:identifier>
+    <dc:identifier>urn:uuid:1b8e6c0a-4b1e-4c8a-9b0a-0f1a2b3c4d5e</dc:identifier>
+    <dc:title id="t1">Moby-Dick</dc:title>
+    <meta refines="#t1" property="title-type">main</meta>
+    <dc:title id="t2">or, the Whale</dc:title>
+    <meta refines="#t2" property="title-type">subtitle</meta>
+    <dc:title id="t3" xml:lang="fr">Moby Dick, ou le Cachalot Blanc</dc:title>
+    <meta refines="#t3" property="title-type">alternate</meta>
+    <dc:creator>Herman Melville</dc:creator>
+    <dc:date>1851-10-18</dc:date>
+    <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+    <dc:language>en</dc:language>
+  </metadata>
+  <manifest>
+    <item id="nav" href="xhtml/nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+  </manifest>
+  <spine>
+    <itemref idref="nav"/>
+  </spine>
+</package>

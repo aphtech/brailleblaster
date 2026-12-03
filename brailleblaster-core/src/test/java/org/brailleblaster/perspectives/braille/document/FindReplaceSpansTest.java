@@ -15,25 +15,20 @@
  */
 package org.brailleblaster.perspectives.braille.document;
 
-import org.brailleblaster.GuiTest;
-import static org.testng.Assert.assertEquals;
+import static org.brailleblaster.perspectives.braille.document.FindReplaceBotHelper.startSearch;
 
 import java.io.File;
 
-import org.brailleblaster.testrunners.BBTestRunner;
+import org.brailleblaster.GuiTest;
 import org.brailleblaster.testrunners.TestXMLUtils;
-import org.brailleblaster.testrunners.ViewTestRunner;
-import org.eclipse.swt.SWT;
-import org.eclipse.swtbot.swt.finder.SWTBot;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.brailleblaster.utd.internal.xml.XMLHandler;
+import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import nu.xom.Document;
 
 @GuiTest
 public class FindReplaceSpansTest {
-    private static final Logger log = LoggerFactory.getLogger(FindReplaceSpansTest.class);
     private final Document TEST_FILE = TestXMLUtils.generateBookDoc("",
             "<p>" + "<strong>" + "M" +
                     "<span class='smallcaps'>" + "R" + "</span>" +
@@ -42,44 +37,30 @@ public class FindReplaceSpansTest {
     );
     private final File MATH_SPANS = (new File("src/test/resources/org/brailleblaster/printView/weird_spans.xml"));
 
-    @Test(enabled = false)
+    /** A match that runs across spans is replaced, by Replace and Replace All alike */
+    @Test
     public void findSmallCaps() {
-        BBTestRunner bb = new BBTestRunner(TEST_FILE);
-        bb.textViewTools.pressShortcut(SWT.CTRL, 'f');
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        String toFind = "Mr. Frank";
-        bot.comboBox(0).setText(toFind);
-        String toReplace = "Success";
-        bot.comboBox(1).setText(toReplace);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
-        ViewTestRunner.doPendingSWTWork();
-        assertEquals(ViewTestRunner.stripNewlines(text).toLowerCase(),
-                ViewTestRunner.stripNewlines(toReplace).toLowerCase());
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(TEST_FILE,
+                bb -> startSearch(bb, "Mr. Frank", "Success", false));
+        Assert.assertTrue(result.startsWith("SUCCESS |"), result);
     }
 
-    @Test(enabled = false)
+    /** "?___" runs from the question into the blank's span, in four paragraphs */
+    @Test
     public void findMathSpans() {
-        BBTestRunner bb = new BBTestRunner(MATH_SPANS);
-        bb.textViewTools.pressShortcut(SWT.CTRL, 'f');
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        String before = "?___";
-        String after = "? ___";
-        int charsBefore = bb.textViewBot.getText().length();
-
-        bot.comboBox(0).setText(before);
-        bot.comboBox(1).setText(after);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
-        ViewTestRunner.doPendingSWTWork();
-        int charsAfter = bb.textViewBot.getText().length();
-        assertEquals(charsBefore + 1, charsAfter, text);
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(new XMLHandler().load(MATH_SPANS.toPath()),
+                bb -> startSearch(bb, "?___", "? ___", false));
+        Assert.assertTrue(result.contains("median weight? ___"), result);
+        String text = result.substring(0, result.indexOf(" | emphasis"));
+        Assert.assertEquals(text.split(java.util.regex.Pattern.quote("? ___"), -1).length - 1, 4, result);
     }
 
+    /** The text before and after the match keeps its emphasis; the inserted text takes the emphasis of where the match starts */
+    @Test
+    public void matchAcrossEmphasisKeepsTheRest() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(
+                TestXMLUtils.generateBookDoc("", "<p>a the <strong>cat sat</strong> b</p>"),
+                bb -> startSearch(bb, "the cat", "dog", false));
+        Assert.assertTrue(result.startsWith("a dog sat b | emphasis [ sat:[BOLD]]"), result);
+    }
 }

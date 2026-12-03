@@ -258,7 +258,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         matchCase.selection = sc.isFindCaseSensitive
         matchCase.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
-                sc.isFindCaseSensitive = !sc.isFindCaseSensitive
+                sc.isFindCaseSensitive = matchCase.selection
             }
         })
 
@@ -268,7 +268,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         matchWord.selection = sc.isWholeWord
         matchWord.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
-                sc.isWholeWord = !sc.isWholeWord
+                sc.isWholeWord = matchWord.selection
             }
         })
 
@@ -311,6 +311,12 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         resetButton.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
                 sc.reset()
+                //Show what reset cleared, so the boxes and the search agree
+                matchCase.selection = false
+                matchWord.selection = false
+                sc.isSearchForward = true
+                fwdButton.selection = true
+                revButton.selection = false
                 replaceObj!!.replaceClickCount = 0
                 findCombo!!.text = ""
                 replaceCombo!!.text = ""
@@ -338,6 +344,28 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         Companion.shell!!.layout()
         Companion.shell!!.pack()
         loadSearchesIntoCombos()
+        showSavedFormatting()
+    }
+
+    /**
+     * The dialog reopens with the last search's settings, formatting included: list that formatting, so a
+     * search isn't narrowed by formatting the dialog doesn't show.
+     */
+    private fun showSavedFormatting() {
+        val find = sc.findStyleFormatting.map { (if (it.isNot) "Not " else "") + (getBanaStyles()[it.style] ?: it.style) } +
+                sc.findEmphasisFormatting.map { it.toString() } +
+                sc.findContainerFormatting.map { (if (it.isNot) "Not " else "") + it.name }
+        val replace = listOfNotNull(sc.replaceStyleFormatting).map { (getBanaStyles()[it.style] ?: it.style) } +
+                sc.replaceEmphasisFormatting.map { (if (it.isNot) "Remove " else "") + it.emphasis.longName } +
+                sc.replaceContainerFormatting.map { (if (it.isNot) "Remove " else "") + it.name }
+        listOf(findList!! to find, replaceList!! to replace)
+            .filter { (_, items) -> items.isNotEmpty() }
+            .forEach { (list, items) ->
+                list.removeAll()
+                items.forEach { list.add(it) }
+            }
+        Companion.shell!!.layout()
+        Companion.shell!!.pack()
     }
 
     //Taken from V2. The boolean isFind is true when making this group for the Find section, and false for Replace.
@@ -619,9 +647,36 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         return list
     }
 
-    private fun replace() {
-        if (findCombo!!.text.isEmpty() && replaceCombo!!.text.isNotEmpty()) {
+    /**
+     * Finding formatting only, with no Replace With text or formatting: Replace and Replace All both
+     * refuse it, rather than delete all the formatted text. Shows the message and returns true then.
+     */
+    /**
+     * Replace With text needs something to find: Find text, or Find formatting, in which case each
+     * formatted run is replaced. True, after telling the user, when there is neither.
+     */
+    private fun refuseNothingToFind(): Boolean {
+        val refuse = findCombo!!.text.isEmpty() && !sc.findHasAttributes() && replaceCombo!!.text.isNotEmpty()
+        if (refuse) {
             SearchNotices().invalidMessage(parent, "Cannot perform replace with empty find criteria!")
+        }
+        return refuse
+    }
+
+    private fun refuseNothingToReplaceWith(): Boolean {
+        val refuse = findCombo!!.text.isEmpty() && sc.findHasAttributes()
+                && removeBlackBox(replaceCombo!!.text).isEmpty() && !sc.replaceHasAttributes()
+        if (refuse) {
+            SearchNotices().invalidMessage(parent, "Choose Replace With text or formatting!")
+        }
+        return refuse
+    }
+
+    private fun replace() {
+        if (refuseNothingToFind()) {
+            return
+        }
+        if (refuseNothingToReplaceWith()) {
             return
         }
 
@@ -662,16 +717,13 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         m = rightManager
         m!!.waitForFormatting(true)
 
-        if (findCombo!!.text.isEmpty() && replaceCombo!!.text.isNotEmpty()) {
-            SearchNotices().invalidMessage(parent, "Cannot perform replace with empty find criteria!")
+        if (refuseNothingToFind()) {
             return
         }
-        val replaceName = if (removeBlackBox(replaceCombo!!.text).isNotEmpty()) {
-            removeBlackBox(replaceCombo!!.text)
-        } else if (!sc.replaceHasAttributes()) {
-            ""
-        } else {
-            removeBlackBox(findCombo!!.text)
+        // An empty Replace With box with Replace formatting changes only the formatting: the text is kept
+        val replaceName = removeBlackBox(replaceCombo!!.text)
+        if (refuseNothingToReplaceWith()) {
+            return
         }
 
         //Need a viewState here; null Clicks don't work
