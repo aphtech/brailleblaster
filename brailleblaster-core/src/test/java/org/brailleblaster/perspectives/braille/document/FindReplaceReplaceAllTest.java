@@ -36,6 +36,7 @@ import org.brailleblaster.testrunners.ViewTestRunner;
 import org.brailleblaster.testrunners.TestXMLUtils;
 import org.brailleblaster.utd.properties.EmphasisType;
 import org.brailleblaster.utd.properties.UTDElements;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swtbot.swt.finder.SWTBot;
@@ -464,6 +465,35 @@ public class FindReplaceReplaceAllTest {
         closeReplaceAllNotice(bb);
         assertEquals(labels.subList(1, labels.size()),
                 List.of("2 Instances Replaced", "3 Instances in tables.  Use table editor"));
+    }
+
+    /** One undo takes back a whole Replace All */
+    @Test
+    public void undoReplaceAllInOneStep() {
+        BBTestRunner bb = new BBTestRunner(mixedCase);
+        startSearch(bb, "the", "a", false);
+        FindReplaceBotHelper.clickReplaceAll(bb);
+        closeReplaceAllNotice(bb);
+        assertEquals(bb.textViewTools.getTextStripped(), "A cat. A dog. a bird.");
+        FindReplaceBotHelper.clickClose(bb);
+        bb.textViewTools.pressShortcut(SWT.MOD1, 'z');
+        assertEquals(bb.textViewTools.getTextStripped(), "THE cat. The dog. the bird.");
+    }
+
+    /** Each undo takes back one Replace */
+    @Test
+    public void undoReplaceOneAtATime() {
+        BBTestRunner bb = new BBTestRunner(mixedCase);
+        startSearch(bb, "the", "a", false);
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+        assertEquals(bb.textViewTools.getTextStripped(), "A cat. A dog. the bird.");
+        FindReplaceBotHelper.clickClose(bb);
+        bb.textViewTools.pressShortcut(SWT.MOD1, 'z');
+        assertEquals(bb.textViewTools.getTextStripped(), "A cat. The dog. the bird.");
+        bb.textViewTools.pressShortcut(SWT.MOD1, 'z');
+        assertEquals(bb.textViewTools.getTextStripped(), "THE cat. The dog. the bird.");
     }
 
     private static String replaceAllText(Document doc, String find, String replace, boolean matchCase) {
