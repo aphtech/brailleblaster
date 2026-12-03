@@ -20,6 +20,8 @@ import static org.testng.Assert.assertEquals;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.EnumSet;
 
 import org.brailleblaster.TestGroups;
@@ -31,6 +33,7 @@ import org.brailleblaster.testrunners.BBTestRunner;
 import org.brailleblaster.testrunners.ViewTestRunner;
 import org.brailleblaster.testrunners.TestXMLUtils;
 import org.brailleblaster.utd.properties.EmphasisType;
+import org.brailleblaster.utd.properties.UTDElements;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swtbot.swt.finder.SWTBot;
@@ -44,6 +47,8 @@ import org.testng.annotations.Test;
 
 import nu.xom.Document;
 import nu.xom.Element;
+import nu.xom.Text;
+import nu.xom.Node;
 
 @GuiTest
 public class FindReplaceReplaceAllTest {
@@ -88,73 +93,108 @@ public class FindReplaceReplaceAllTest {
         TestUtils.getInnerSection(bb).textChildCount(2).child(0).nextChildIsText("success success success success");
     }
 
-    // Disabled: the Formatting dialog no longer has list(2) for emphasis; the test needs updating for the current dialog
-    @Test(enabled = false)
+    /** Find "bold", Replace With empty and formatting Bold: only the formatting changes */
+    @Test
     public void replaceAllWithEmphasis() {
         BBTestRunner bb = new BBTestRunner(emphasis);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("BOLD");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText("bold");
-        bot.comboBox(1).setText("");
+        startSearch(bb, "bold", "", false);
+        openFormatting(bb);
+        addReplaceEmphasis(bb, EmphasisType.BOLD, false);
         FindReplaceBotHelper.clickReplaceAll(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
+        closeReplaceAllNotice(bb);
 
-        TestUtils.getInnerSection(bb).textChildCount(8).child(1).child(1).isInlineEmphasis(EmphasisType.BOLD);
+        assertEquals(bb.textViewTools.getTextStripped(), "word bold word boldword bold word bold");
+        assertEquals(emphasized(bb), List.of("bold:[BOLD]", "bold:[BOLD]", "bold:[BOLD]", "bold:[BOLD]"));
     }
 
-    // Disabled: "Caption" is not in the Formatting dialog's list(0); the test needs updating for the current dialog
-    @Test(enabled = false)
+    /** Formatting only, without Match Case: the found text keeps its capitalization */
+    @Test
+    public void replaceAllEmphasisKeepsCapitalization() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("", "<p>iPhone IPHONE Iphone iphone</p>"));
+        startSearch(bb, "iPhone", "", false);
+        openFormatting(bb);
+        addReplaceEmphasis(bb, EmphasisType.BOLD, false);
+        FindReplaceBotHelper.clickReplaceAll(bb);
+        closeReplaceAllNotice(bb);
+
+        assertEquals(bb.textViewTools.getTextStripped(), "iPhone IPHONE Iphone iphone");
+        assertEquals(emphasized(bb),
+                List.of("iPhone:[BOLD]", "IPHONE:[BOLD]", "Iphone:[BOLD]", "iphone:[BOLD]"));
+    }
+
+    @Test
     public void replaceAllWithStyles() {
         BBTestRunner bb = new BBTestRunner(style);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Caption");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText("caption");
-        bot.comboBox(1).setText("");
+        startSearch(bb, "caption", "", false);
+        openFormatting(bb);
+        addReplaceStyle(bb, "Caption");
         FindReplaceBotHelper.clickReplaceAll(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
+        closeReplaceAllNotice(bb);
 
-        TestUtils.getInnerSection(bb).textChildCount(2).child(0).hasOverrideStyle("Caption");
+        assertEquals(bb.textViewTools.getTextStripped(), "word Caption word Captionword Caption word Caption");
+        TestUtils.getInnerSection(bb).child(0).hasOverrideStyle("Caption");
+        TestUtils.getInnerSection(bb).child(1).hasOverrideStyle("Caption");
     }
 
-    // Disabled: "Caption" is not in the Formatting dialog's list(0); the test needs updating for the current dialog
-    @Test(enabled = false)
+    @Test
     public void replaceAllStylesAndEmphasis() {
         BBTestRunner bb = new BBTestRunner(multiples);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Caption");
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("BOLD");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText("word");
-        bot.comboBox(1).setText("");
+        startSearch(bb, "word", "", false);
+        openFormatting(bb);
+        addReplaceStyle(bb, "Caption");
+        addReplaceEmphasis(bb, EmphasisType.BOLD, false);
         FindReplaceBotHelper.clickReplaceAll(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
+        closeReplaceAllNotice(bb);
 
-        TestUtils.getInnerSection(bb).textChildCount(14).child(0).hasOverrideStyle("Caption").child(0)
-                .isInlineEmphasis(EmphasisType.BOLD);
+        assertEquals(bb.textViewTools.getTextStripped(), "word word word wordword word word word");
+        TestUtils.getInnerSection(bb).child(0).hasOverrideStyle("Caption");
+        assertEquals(emphasized(bb).size(), 8);
+        Assert.assertTrue(emphasized(bb).stream().allMatch("word:[BOLD]"::equals), emphasized(bb).toString());
+    }
+
+    /** Find formatting only (no Find text): every Bold run becomes Italics, and the text stays */
+    @Test
+    public void RT5279makeBoldIntoItalicsAndRemoveBold() {
+        BBTestRunner bb = new BBTestRunner(alreadyBold);
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindEmphasis(bb, EmphasisType.BOLD);
+        addReplaceEmphasis(bb, EmphasisType.ITALICS, false);
+        addReplaceEmphasis(bb, EmphasisType.BOLD, true);
+        FindReplaceBotHelper.clickReplaceAll(bb);
+        closeReplaceAllNotice(bb);
+
+        assertEquals(bb.textViewTools.getTextStripped(), "boldbold");
+        assertEquals(emphasized(bb), List.of("bold:[ITALICS]", "bold:[ITALICS]"));
+    }
+
+    /** Find formatting only, nothing to replace it with: refused, rather than deleting the formatted text */
+    @Test
+    public void replaceAllFormattingOnlyNeedsSomethingToReplaceWith() {
+        BBTestRunner bb = new BBTestRunner(alreadyBold);
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindEmphasis(bb, EmphasisType.BOLD);
+        FindReplaceBotHelper.clickReplaceAll(bb);
+        clickOkIn("Warning");
+        assertEquals(bb.textViewTools.getTextStripped(), "boldbold");
+        assertEquals(emphasized(bb), List.of("bold:[BOLD]", "bold:[BOLD]"));
+    }
+
+    /** Find formatting only, then Replace one at a time */
+    @Test
+    public void replaceFormattingOnlyOneAtATime() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("",
+                "<p>plain <strong>first</strong> text <strong>second</strong></p>"));
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindEmphasis(bb, EmphasisType.BOLD);
+        addReplaceEmphasis(bb, EmphasisType.ITALICS, false);
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+
+        assertEquals(bb.textViewTools.getTextStripped(), "plain first text second");
+        assertEquals(emphasized(bb), List.of("first:[BOLD, ITALICS]", "second:[BOLD]"));
     }
 
     /** Match Case: only "word" matches, and the replacement goes in as typed */
@@ -215,7 +255,72 @@ public class FindReplaceReplaceAllTest {
         assertEquals(bb.textViewTools.getTextStripped(), "MCDONALD cat. McDonald dog. McDonald bird.");
     }
 
+    /** Shows the Formatting choices for Find and for Replace With */
+    private static void openFormatting(BBTestRunner bb) {
+        // Each Formatting button becomes "Close Formatting" once clicked, so this is Find's, then Replace's
+        FindReplaceBotHelper.clickFormatting(bb);
+        FindReplaceBotHelper.clickFormatting(bb);
+    }
+
+    private static void addFindEmphasis(BBTestRunner bb, EmphasisType type) {
+        SWTBot bot = bb.activeShell().bot();
+        bot.comboBoxInGroup(SearchConstants.TEXT_ATTRIBUTES, 0).setSelection(type.getLongName());
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES, 0).click();
+    }
+
+    private static void addReplaceEmphasis(BBTestRunner bb, EmphasisType type, boolean remove) {
+        SWTBot bot = bb.activeShell().bot();
+        SWTBotCheckBox removeBox = bot.checkBoxInGroup("Remove", SearchConstants.TEXT_ATTRIBUTES);
+        if (remove) {
+            removeBox.select();
+        } else {
+            removeBox.deselect();
+        }
+        bot.comboBoxInGroup(SearchConstants.TEXT_ATTRIBUTES, 1).setSelection(type.getLongName());
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.TEXT_ATTRIBUTES, 1).click();
+    }
+
+    private static void addReplaceStyle(BBTestRunner bb, String style) {
+        SWTBot bot = bb.activeShell().bot();
+        bot.comboBoxInGroup(SearchConstants.STYLES, 1).setSelection(style);
+        bot.buttonInGroup(SearchConstants.ADD, SearchConstants.STYLES, 1).click();
+    }
+
+    /** Each emphasis element in the document as "text:[EMPHASIS, ...]" */
+    private static List<String> emphasized(BBTestRunner bb) {
+        List<String> out = new ArrayList<>();
+        collectEmphasis(bb.getDoc().getRootElement(), out);
+        return out;
+    }
+
+    private static void collectEmphasis(Element element, List<String> out) {
+        if (BBX.INLINE.EMPHASIS.isA(element)) {
+            out.add(printText(element) + ":" + BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS.get(element));
+            return;
+        }
+        for (int i = 0; i < element.getChildCount(); i++) {
+            if (element.getChild(i) instanceof Element child && !UTDElements.BRL.isA(child)) {
+                collectEmphasis(child, out);
+            }
+        }
+    }
+
+    /** The print text of a node, without its braille */
+    private static String printText(Node node) {
+        if (node instanceof Text) {
+            return node.getValue();
+        }
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (!UTDElements.BRL.isA(node.getChild(i))) {
+                text.append(printText(node.getChild(i)));
+            }
+        }
+        return text.toString();
+    }
+
     private static void startSearch(BBTestRunner bb, String find, String replace, boolean matchCase) {
+        closeDialogs();
         FindReplaceBotHelper.openDialog(bb);
         // The dialog keeps Match Case between tests: set it, don't toggle it
         SWTBotCheckBox matchCaseBox = bb.activeShell().bot().checkBox(SearchConstants.MATCH_CASE);
@@ -236,15 +341,33 @@ public class FindReplaceReplaceAllTest {
         return bb.textViewTools.getTextStripped();
     }
 
-    /** Clicks OK in the untitled "Replace All complete" notice, which isn't always the newest window */
-    private static void closeReplaceAllNotice(BBTestRunner bb) {
+    /**
+     * The app window is reused between tests. Close the dialogs the last test left open, and forget its
+     * search again: its pending work can save it after {@link #forgetSearches()}, and a new dialog would
+     * reuse its settings.
+     */
+    private static void closeDialogs() {
+        Arrays.stream(Display.getCurrent().getShells())
+                .filter(shell -> !shell.isDisposed() && shell.getParent() != null)
+                .forEach(Shell::close);
         ViewTestRunner.doPendingSWTWork();
-        Shell notice = Arrays.stream(Display.getCurrent().getShells())
-                .filter(shell -> !shell.isDisposed() && shell.isVisible() && shell.getText().isEmpty()
-                        && shell != bb.wpManager.getShell())
+        SavedSearches.clear();
+    }
+
+    /** Clicks OK in the untitled "Replace All complete" notice */
+    private static void closeReplaceAllNotice(BBTestRunner bb) {
+        clickOkIn("");
+    }
+
+    /** Clicks OK in the dialog titled [title], which isn't always the newest window */
+    private static void clickOkIn(String title) {
+        ViewTestRunner.doPendingSWTWork();
+        Shell dialog = Arrays.stream(Display.getCurrent().getShells())
+                .filter(shell -> !shell.isDisposed() && shell.isVisible() && shell.getParent() != null
+                        && shell.getText().equals(title))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Replace All should show how many were replaced"));
-        new SWTBotShell(notice).bot().button(SearchConstants.OK).click();
+                .orElseThrow(() -> new AssertionError("No dialog titled '" + title + "'"));
+        new SWTBotShell(dialog).bot().button(SearchConstants.OK).click();
         ViewTestRunner.doPendingSWTWork();
     }
 
@@ -257,49 +380,6 @@ public class FindReplaceReplaceAllTest {
             FindReplaceBotHelper.clickReplace(bb);
         }
         return bb.textViewTools.getTextStripped();
-    }
-
-    // Disabled: the Formatting dialog no longer has list(2) for emphasis; the test needs updating for the current dialog
-    @Test(enabled = false)
-    public void RT5279makeBoldIntoItalicsAndRemoveBold() {
-        BBTestRunner bb = new BBTestRunner(alreadyBold);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("BOLD");
-        FindReplaceBotHelper.modifyFind(bb);
-
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("ITALICS");
-        FindReplaceBotHelper.addTextAttributes(bb);
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.removeTextAttributes(bb);
-
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("BOLD");
-
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText("");
-        bot.comboBox(1).setText("");
-        FindReplaceBotHelper.clickReplaceAll(bb);
-
-        String afterXml = TestXMLUtils.toXMLnoNS(bb.getDoc().getRootElement());
-        log.debug("Log Replaced Text for Emphasis" + afterXml);
-
-        TestUtils.getFirstSectionChild(bb).child(0).isInlineEmphasis(EmphasisType.ITALICS);
-        Assert.assertEquals(
-                BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS
-                        .get((Element) bb.getDoc().getChild(0).getChild(1).getChild(0).getChild(0)),
-                EnumSet.of(EmphasisType.ITALICS));
-        Assert.assertFalse(BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS
-                .get((Element) bb.getDoc().getChild(0).getChild(1).getChild(0).getChild(0))
-                .contains((EmphasisType.BOLD)));
     }
 
 }
