@@ -86,29 +86,6 @@ class Replace {
 
         val replaceString = click.settings.replaceString
         if (!replaceString.isNullOrEmpty()) {
-            val findString = click.settings.findString
-            //println("replaceHasText")
-
-            //Quirk of leaving this out is that it means searches are *always* case-sensitive.
-            //Want a way to make that not so...
-            //dealWithReplaceCase(click, selectionText)
-
-            //println("fnr for ${click.settings.findString}, replace with ${click.settings.replaceString}")
-
-            if (!click.settings.isFindCaseSensitive) {
-                //println("Search is NOT case-sensitive")
-                if (replaceString.equals(findString, ignoreCase = true)) {
-                    //println("criteria are the same - Will do an extra find")
-                    doExtraFind = true
-                }
-            } else {
-                if (replaceString == findString) {
-                    //println("criteria are the same - Will do an extra find")
-                    doExtraFind = true
-                }
-            }
-
-
             var n: Node
             var nodeStart: Int
             var nodeEnd: Int
@@ -130,6 +107,12 @@ class Replace {
             }
 
             val viewText: String = m.textView.getText(nodeStart, nodeEnd - 1)
+            //Same capitalization rule as Replace All, worked out from the text being replaced
+            val inserted = SearchUtils.matchReplaceCase(
+                m.textView.selectionText, replaceString, click.settings.isFindCaseSensitive
+            )
+            //When the inserted text is itself a match, Find would select it again; skip past it
+            doExtraFind = SearchUtils.matchPhrase(inserted, click, false).hasNext()
             var before = viewText.take(selectionStart - nodeStart)
             val textWithControlChars = before.length
             //Strip out windows newlines
@@ -144,10 +127,10 @@ class Replace {
                 .replace("\n".toRegex(), "")
                 .replace("\r".toRegex(), "")
 
-            (n as Text).value = before + click.settings.replaceString + after
+            (n as Text).value = before + inserted + after
 
             val oldLength = selectionEnd - selectionStart
-            val newLength: Int = replaceString.length
+            val newLength: Int = inserted.length
             selectionEnd = selectionEnd - controlCharsBeforeText + (newLength - oldLength)
             selectionStart = nodeStart + before.length
 
@@ -197,64 +180,4 @@ class Replace {
 
         m.simpleManager.dispatchEvent(ModifyEvent(Sender.SEARCH, nodeList, true))
     }
-
-    //Function for matching case of the replace term with the case of the word.
-    //IE, replacing "THE" with "That" yields "THAT", which is a weird behavior.
-    private fun dealWithReplaceCase(click: Click, nodeString: String) {
-        //println("Replace Case Start: findString: ${click.settings.findString}, replaceString: ${click.settings.replaceString}")
-        val findString = click.settings.findString!!
-        val start = nodeString.lowercase().indexOf(findString.lowercase())
-        val foundString = nodeString.substring(start, start + findString.length)
-
-        val replaceString = click.settings.replaceString!!
-        val newReplaceString = StringBuilder()
-        var allcaps = true
-        val stop: Int = replaceString.length.coerceAtMost(foundString.length)
-
-        for (element in foundString) {
-            if (!Character.isUpperCase(element) && Character.isAlphabetic(element.code)) {
-                allcaps = false
-                break
-            }
-        }
-
-        var i = 0
-        var j = 0
-        while (i < stop) {
-            val findChar = foundString[i]
-            val replaceChar = replaceString[j]
-            if (allcaps || (i == 0 && Character.isUpperCase(findChar))) {
-                val converted = replaceChar.uppercaseChar()
-                newReplaceString.append(converted)
-            } else {
-                val converted = replaceChar.lowercaseChar()
-                newReplaceString.append(converted)
-            }
-            i++
-            j++
-        }
-
-        val leftoverChars = replaceString.length - foundString.length
-        if (leftoverChars > 0) {
-            var k = 0
-            var m = foundString.length
-            while (k < leftoverChars) {
-                val leftoverChar = replaceString[m]
-                // if every character so far has been capitalized, keep up the trend
-                val converted: Char = if (allcaps) {
-                    leftoverChar.uppercaseChar()
-                } else {
-                    leftoverChar.lowercaseChar()
-                }
-
-                newReplaceString.append(converted)
-                k++
-                m++
-            }
-        }
-
-        click.settings.replaceString = newReplaceString.toString()
-        //println("Replace Case end: replaceString: findString: ${click.settings.findString}, replaceString: ${click.settings.replaceString}")
-    }
-
 }

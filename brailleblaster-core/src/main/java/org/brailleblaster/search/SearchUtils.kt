@@ -31,9 +31,8 @@ import org.brailleblaster.utd.utils.stripUTDRecursive
 import org.brailleblaster.utils.xom.childNodes
 import org.brailleblaster.util.Notify
 import org.brailleblaster.util.Notify.notify
-import java.util.*
+import java.util.EnumSet
 import java.util.regex.Pattern
-import kotlin.math.min
 
 object SearchUtils {
     //TODO: What is the full list of containers we want?
@@ -102,6 +101,53 @@ object SearchUtils {
         val flags = if (matchCase) 0 else Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
         return Pattern.compile(regex, flags)
     }
+
+    /**
+     * The text to put in place of [matched] when replacing it with [replacement], the Replace With text as
+     * the user typed it. Used by both Replace and Replace All, like Microsoft Word:
+     * - With [matchCase], [replacement] is used exactly as typed.
+     * - Otherwise, if [matched] has two or more letters and they are all capitals, [replacement] is made all
+     *   capitals.
+     * - Otherwise, if the first letter of [matched] is a capital, the first letter of [replacement] is made a
+     *   capital, unless a digit comes before it.
+     * - Otherwise [replacement] is used exactly as typed.
+     *
+     * Letters are only ever made capitals; a capital the user typed is never lowercased.
+     */
+    @JvmStatic
+    fun matchReplaceCase(matched: String, replacement: String, matchCase: Boolean): String {
+        if (matchCase) return replacement
+        val letters = matched.filter { it.isUpperCase() || it.isLowerCase() || it.isTitleCase() }
+        return when {
+            letters.isEmpty() -> replacement
+            letters.length > 1 && letters.all { it.isUpperCase() } -> replacement.uppercase()
+            letters.first().isUpperCase() || letters.first().isTitleCase() -> capitalizeFirstLetter(replacement)
+            else -> replacement
+        }
+    }
+
+    private fun capitalizeFirstLetter(text: String): String {
+        val i = text.indexOfFirst { it.isLetterOrDigit() }
+        return if (i < 0 || !text[i].isLetter()) text
+        else text.substring(0, i) + text[i].titlecase() + text.substring(i + 1)
+    }
+
+    /**
+     * [text] with each of [matches] replaced by [replacement], its capitalization following that match as
+     * [matchReplaceCase] describes. With a null [replacement] each match is kept as it is.
+     */
+    @JvmStatic
+    fun replaceMatches(text: String, matches: List<StartEndPair>, replacement: String?, matchCase: Boolean): String =
+        buildString {
+            var last = 0
+            matches.sortedBy { it.start }.forEach { pair ->
+                append(text, last, pair.start)
+                val matched = text.substring(pair.start, pair.end)
+                append(replacement?.let { matchReplaceCase(matched, it, matchCase) } ?: matched)
+                last = pair.end
+            }
+            append(text, last, text.length)
+        }
 
     /**
      * @param node
@@ -342,64 +388,6 @@ On node $node"""
                 wrapNewInEmphasis(addEmphasisEnum, node as Text)
             }
         }
-    }
-
-    /**
-     * this method will change the replace string if the user wants to match the
-     * case of the found word when replacing. there are three cases: all
-     * capitalized, all lowercase, or the first character capitalized and the
-     * rest lowercase
-     */
-    internal fun dealWithReplaceCase(click: Click, nodeString: String) {
-        val findString = Objects.requireNonNull(click.settings.findString)
-        val start = nodeString.lowercase(Locale.getDefault()).indexOf(findString!!.lowercase(Locale.getDefault()))
-        val foundString = nodeString.substring(start, start + findString.length)
-        val replaceString = Objects.requireNonNull(click.settings.replaceString)
-        val newReplaceString = StringBuilder()
-        var allcaps = true
-        val stop = min(replaceString!!.length.toDouble(), foundString.length.toDouble()).toInt()
-
-        for (findchar in foundString.toCharArray()) {
-            if (!Character.isUpperCase(findchar) && Character.isAlphabetic(findchar.code)) {
-                allcaps = false
-                break
-            }
-        }
-
-        var i = 0
-        var j = 0
-        while (i < stop) {
-            val findChar = foundString[i]
-            val replaceChar = replaceString[j]
-            if (allcaps || (i == 0 && Character.isUpperCase(findChar))) {
-                val converted = replaceChar.uppercaseChar()
-                newReplaceString.append(converted)
-            } else {
-                val converted = replaceChar.lowercaseChar()
-                newReplaceString.append(converted)
-            }
-            i++
-            j++
-        }
-
-        val leftoverChars = replaceString.length - foundString.length
-        if (leftoverChars > 0) {
-            var k = 0
-            var m = foundString.length
-            while (k < leftoverChars) {
-                val leftoverChar = replaceString[m]
-                // if every character so far has been capitalized, keep up the trend
-                val converted = if (allcaps) {
-                    leftoverChar.uppercaseChar()
-                } else {
-                    leftoverChar.lowercaseChar()
-                }
-                newReplaceString.append(converted)
-                k++
-                m++
-            }
-        }
-        click.settings.replaceString = (newReplaceString.toString())
     }
 
     /**

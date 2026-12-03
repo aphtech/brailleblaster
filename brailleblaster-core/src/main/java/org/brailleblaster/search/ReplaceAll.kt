@@ -69,66 +69,45 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         return numberReplaceAlls
     }
 
+    /**
+     * The text that replaces each match, as the user typed it. Null when only formatting is replaced: the
+     * matched text is then kept as it is.
+     */
+    private val replaceText: String?
+        get() = click.settings.replaceString
+            .takeUnless { it.isNullOrEmpty() && click.settings.replaceHasAttributes() }
+
+    /** The text that is in the document where a match was replaced */
+    private val replacedPhrase: String
+        get() = replaceText ?: click.settings.findString.orEmpty()
+
     private fun replaceAllText(): ArrayList<Node> {
         tableDoubles = 0
-
-        if (!click.settings.replaceHasText() && click.settings.replaceHasAttributes()) {
-            click.settings.replaceString = click.settings.findString
-        }
 
         val namespace = man.doc.rootElement.namespaceURI
         val xpathContext = XPathContext("dtb", namespace)
 
         val replaceAllNodes = man.doc.query("//text()", xpathContext)
-        if (replaceAllNodes.size() == 0) {
-            return ArrayList()
-        }
         val nodeArray = ArrayList<Node>()
         for (i in 0 until replaceAllNodes.size()) {
-            var tn = replaceAllNodes[i] as Text
-            if (!SearchUtils.checkCorrectAttributes(replaceAllNodes[i], click)) {
+            val tn = replaceAllNodes[i] as Text
+            if (!SearchUtils.checkCorrectAttributes(tn, click)) {
                 continue
             }
-            if ((replaceAllNodes[i].parent as Element).localName == "doctitle") {
+            if ((tn.parent as Element).localName == "doctitle") {
                 continue
             }
-            var nodeValue = tn.value
-            var matches = SearchUtils.matchPhrase(nodeValue, click, false)
-            var loops = 0
-            val initialMatches = matches.indices.size
-            numberReplaceAlls += initialMatches
+            val matches = SearchUtils.matchPhrase(tn.value, click, false).indices
+            numberReplaceAlls += matches.size
             if (XMLHandler.ancestorVisitor(tn.parent) { node: Node? -> BBX.CONTAINER.TABLE.isA(node) } != null) {
-                tableDoubles += initialMatches
+                tableDoubles += matches.size
                 continue
-            } else if (SearchUtils.isUneditable(tn)) {
+            } else if (SearchUtils.isUneditable(tn) || matches.isEmpty()) {
                 continue
             }
-            var add = false
-            while (matches.hasNext()) {
-                add = true
-                /*
-         * loop to replace multiple matches in a single text node
-         */
-                if (loops >= initialMatches) {
-                    break
-                }
-                val pair = matches.next
-                val start = pair.start
-                val end = pair.end
-                nodeValue = tn.value
-                SearchUtils.dealWithReplaceCase(click, replaceAllNodes[i].value)
-                val before = nodeValue.take(start)
-                val after = nodeValue.drop(end)
-                val value = before + click.settings.replaceString + after
-                tn.value = value
-                loops++
-                tn = replaceAllNodes[i] as Text
-                nodeValue = tn.value
-                matches = SearchUtils.matchPhrase(nodeValue, click, false)
-            }
-            if (add) {
-                nodeArray.add(replaceAllNodes[i])
-            }
+            //Every match is worked out from the text before any replacing, each with its own capitalization
+            tn.value = SearchUtils.replaceMatches(tn.value, matches, replaceText, click.settings.isFindCaseSensitive)
+            nodeArray.add(tn)
         }
         numberReplaceAlls -= tableDoubles
         tableDoubles = (tableDoubles / 2)
@@ -145,7 +124,7 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         for (n in nodeArray) {
             var tn = n as Text
             val nodeValue = tn.value
-            var matches = SearchUtils.matchPhrase(nodeValue, click, true)
+            var matches = matchReplaced(nodeValue)
 
             val element = n.parent
             if (element is Element) {
@@ -176,7 +155,7 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
                         }
                         if (re.nodes.size > re.index + 1) {
                             tn = re.nodes[re.index + 1]
-                            matches = SearchUtils.matchPhrase(tn.value, click, true)
+                            matches = matchReplaced(tn.value)
                         } else {
                             break
                         }
@@ -191,6 +170,10 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
 
         return SearchUtils.cleanEmptyInlineAttributes(parents)
     }
+
+    private fun matchReplaced(text: String) = SearchUtils.matchPhrase(
+        text, replacedPhrase, click.settings.isFindCaseSensitive, click.settings.isWholeWord
+    )
 
     private fun replaceAllContainers(nodeArray: List<Node>) {
         //Turns out it's not this simple.
