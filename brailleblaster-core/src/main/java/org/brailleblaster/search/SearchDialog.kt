@@ -651,6 +651,18 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
      * Finding formatting only, with no Replace With text or formatting: Replace and Replace All both
      * refuse it, rather than delete all the formatted text. Shows the message and returns true then.
      */
+    /**
+     * Replace With text needs something to find: Find text, or Find formatting, in which case each
+     * formatted run is replaced. True, after telling the user, when there is neither.
+     */
+    private fun refuseNothingToFind(): Boolean {
+        val refuse = findCombo!!.text.isEmpty() && !sc.findHasAttributes() && replaceCombo!!.text.isNotEmpty()
+        if (refuse) {
+            SearchNotices().invalidMessage(parent, "Cannot perform replace with empty find criteria!")
+        }
+        return refuse
+    }
+
     private fun refuseNothingToReplaceWith(): Boolean {
         val refuse = findCombo!!.text.isEmpty() && sc.findHasAttributes()
                 && removeBlackBox(replaceCombo!!.text).isEmpty() && !sc.replaceHasAttributes()
@@ -661,8 +673,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
     }
 
     private fun replace() {
-        if (findCombo!!.text.isEmpty() && replaceCombo!!.text.isNotEmpty()) {
-            SearchNotices().invalidMessage(parent, "Cannot perform replace with empty find criteria!")
+        if (refuseNothingToFind()) {
             return
         }
         if (refuseNothingToReplaceWith()) {
@@ -706,8 +717,7 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
         m = rightManager
         m!!.waitForFormatting(true)
 
-        if (findCombo!!.text.isEmpty() && replaceCombo!!.text.isNotEmpty()) {
-            SearchNotices().invalidMessage(parent, "Cannot perform replace with empty find criteria!")
+        if (refuseNothingToFind()) {
             return
         }
         // An empty Replace With box with Replace formatting changes only the formatting: the text is kept

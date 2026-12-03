@@ -51,40 +51,18 @@ public class FindReplaceStyleEmphasisTextTest {
         Assert.assertTrue(result.startsWith("Bold Centered Heading | emphasis [Bold :[BOLD], Centered :[BOLD], Heading:[BOLD]]"), result);
     }
 
-    @Test(enabled = false)
+    /** Find bold text in a heading; replace it with text that isn't bold, keeping the heading */
+    @Test
     public void boldCenteredHeadingToUnboldedList() {
-
-        BBTestRunner bb = new BBTestRunner(TEST_FILE);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        FindReplaceBotHelper.addTextAttributes(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("BOLD");
-        FindReplaceBotHelper.addStylesAndContainers(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Centered Heading");
-        FindReplaceBotHelper.modifyFind(bb);
-        FindReplaceBotHelper.removeTextAttributes(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(2).select("BOLD");
-        FindReplaceBotHelper.addStylesAndContainers(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Centered Heading");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        FindAndReplaceTest.findBox(bb).setText(cHead);
-        FindAndReplaceTest.replaceBox(bb).setText(uList);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-
-        String afterXml = TestXMLUtils.toXMLnoNS(bb.getDoc());
-        log.debug("Log Replaced Text " + afterXml);
-        ViewTestRunner.doPendingSWTWork();
-
-        bb.assertRootSectionFirst_NoBrlCopy().hasOverrideStyle("Centered Heading").nextChildIsText(uList);
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(TEST_FILE, bb -> {
+            FindReplaceBotHelper.startSearch(bb, cHead, uList, false);
+            FindReplaceBotHelper.openFormatting(bb);
+            FindReplaceBotHelper.addFindEmphasis(bb, EmphasisType.BOLD);
+            FindReplaceBotHelper.addFindStyle(bb, "Heading 1");
+            FindReplaceBotHelper.addReplaceEmphasis(bb, EmphasisType.BOLD, true);
+            FindReplaceBotHelper.addReplaceStyle(bb, "Heading 1");
+        });
+        Assert.assertTrue(result.startsWith(uList + " | emphasis [] | styles [" + uList + ":Centered Heading]"), result);
     }
 
     /** A match across bold and plain text: the replacement is unbolded and its paragraph made a heading */
