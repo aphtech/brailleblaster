@@ -231,4 +231,74 @@ public class FindReplaceBotHelper {
         new SWTBotShell(dialog).bot().button(SearchConstants.OK).click();
         ViewTestRunner.doPendingSWTWork();
     }
+
+    /** True when a "Word Not Found" or "End of Document" notice is open: the search has run out */
+    public static boolean searchEnded() {
+        ViewTestRunner.doPendingSWTWork();
+        return Arrays.stream(Display.getCurrent().getShells())
+                .anyMatch(shell -> !shell.isDisposed() && shell.isVisible() && shell.getParent() != null
+                        && (shell.getText().equals(SearchConstants.WORD_NOT_FOUND)
+                        || shell.getText().equals(SearchConstants.END_DOC_SHELL)));
+    }
+
+    /** Find Next, then Replace until the search runs out (at most [max] times) */
+    public static void replaceUntilDone(BBTestRunner bb, int max) {
+        clickFind(bb);
+        for (int i = 0; i < max && !searchEnded(); i++) {
+            clickReplace(bb);
+        }
+        if (!searchEnded()) {
+            throw new AssertionError("Replace didn't reach the end after " + max + " replacements");
+        }
+    }
+
+    /** Replace All, then close its notice if it showed one */
+    public static void replaceAllAndClose(BBTestRunner bb) {
+        clickReplaceAll(bb);
+        ViewTestRunner.doPendingSWTWork();
+        Arrays.stream(Display.getCurrent().getShells())
+                .filter(shell -> !shell.isDisposed() && shell.isVisible() && shell.getParent() != null
+                        && shell.getText().isEmpty())
+                .findFirst()
+                .ifPresent(notice -> new SWTBotShell(notice).bot().button(SearchConstants.OK).click());
+        ViewTestRunner.doPendingSWTWork();
+    }
+
+    /** The document's print text, emphasis and block override styles, for comparing two results */
+    public static String summary(BBTestRunner bb) {
+        List<String> styles = new ArrayList<>();
+        collectStyles(bb.getDoc().getRootElement(), styles);
+        return bb.textViewTools.getTextStripped() + " | emphasis " + emphasized(bb) + " | styles " + styles;
+    }
+
+    private static void collectStyles(Element element, List<String> out) {
+        if (BBX.BLOCK.isA(element)) {
+            String style = element.getAttributeValue("overrideStyle");
+            out.add(printText(element) + ":" + (style == null ? "-" : style));
+        }
+        for (int i = 0; i < element.getChildCount(); i++) {
+            if (element.getChild(i) instanceof Element child && !UTDElements.BRL.isA(child)) {
+                collectStyles(child, out);
+            }
+        }
+    }
+
+    /**
+     * Runs the same search on two copies of [doc]: Replace until the end on one, Replace All on the
+     * other. Checks that they give the same document, and returns its summary.
+     */
+    public static String replaceAndReplaceAllAgree(nu.xom.Document doc, java.util.function.Consumer<BBTestRunner> setUp) {
+        BBTestRunner one = new BBTestRunner(doc);
+        setUp.accept(one);
+        replaceUntilDone(one, 50);
+        String byReplace = summary(one);
+
+        BBTestRunner all = new BBTestRunner(doc);
+        setUp.accept(all);
+        replaceAllAndClose(all);
+        String byReplaceAll = summary(all);
+
+        org.testng.Assert.assertEquals(byReplaceAll, byReplace, "Replace All and Replace differ");
+        return byReplaceAll;
+    }
 }
