@@ -371,28 +371,13 @@ public class FindAndReplaceTest {
 
     /*
      * RT4447 replace with empty text confusion, part 1 -- empty text with no
-     * formatting
+     * formatting deletes each match, with Replace as with Replace All
      */
-    //@test
+    @Test
     public void replaceWithEmptyText() {
-        BBTestRunner bb = new BBTestRunner(emptyText);
-        FindReplaceBotHelper.closeDialogs();
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-
-        bot.comboBox(0).setText("bad");
-        bot.comboBox(1).setText("");
-        FindReplaceBotHelper.clickReplace(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-
-        bot.comboBox(0).setText("bad");
-        bot.comboBox(1).setText("");
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-        String text = bb.textViewTools.getTextStripped();
-        log.debug("Log Replaced Text " + text);
-
-        TestUtils.getInnerSection(bb).textChildCount(1).child(0).nextChildIsText("good  good ");
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(emptyText,
+                bb -> FindReplaceBotHelper.startSearch(bb, "bad", "", false));
+        Assert.assertTrue(result.startsWith("good  good | emphasis [] | styles [good  good:-]"), result);
     }
 
     /*

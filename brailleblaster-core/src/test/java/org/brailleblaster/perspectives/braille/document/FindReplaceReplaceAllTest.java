@@ -200,7 +200,7 @@ public class FindReplaceReplaceAllTest {
     }
 
     /** Find "bad", Replace With empty and formatting Bold, one at a time: only the match is made bold */
-    @Test(enabled = false) // Replace formats the whole text node: fixed next
+    @Test
     public void replaceEmphasisOneAtATimeFormatsOnlyTheMatch() {
         BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("", "<p>good bad good bad</p>"));
         startSearch(bb, "bad", "", false);
@@ -247,6 +247,57 @@ public class FindReplaceReplaceAllTest {
         assertEquals(bb.textViewTools.getTextStripped(), "FirstBody textSecond");
         TestUtils.getInnerSection(bb).child(0).hasOverrideStyle("Caption");
         TestUtils.getInnerSection(bb).child(2).hasNoAttribute("overrideStyle");
+    }
+
+    /** A1: formatting only, Replace and Replace All format the same text */
+    @Test
+    public void emphasisOnlyAgrees() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(
+                TestXMLUtils.generateBookDoc("", "<p>good bad good Bad</p>"),
+                bb -> {
+                    startSearch(bb, "bad", "", false);
+                    openFormatting(bb);
+                    addReplaceEmphasis(bb, EmphasisType.BOLD, false);
+                });
+        Assert.assertTrue(result.startsWith("good bad good Bad | emphasis [bad:[BOLD], Bad:[BOLD]]"), result);
+    }
+
+    @Test
+    public void styleOnlyAgrees() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(
+                TestXMLUtils.generateBookDoc("", "<p>one bad</p><p>two</p><p>bad three</p>"),
+                bb -> {
+                    startSearch(bb, "bad", "", false);
+                    openFormatting(bb);
+                    addReplaceStyle(bb, "Caption");
+                });
+        Assert.assertTrue(result.contains("styles [one bad:Caption, two:-, bad three:Caption]"), result);
+    }
+
+    /** Find formatting only, Replace until done: each run is changed once, then the search ends */
+    @Test
+    public void formattingOnlyFindAgrees() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(alreadyBold, bb -> {
+            startSearch(bb, "", "", false);
+            openFormatting(bb);
+            addFindEmphasis(bb, EmphasisType.BOLD);
+            addReplaceEmphasis(bb, EmphasisType.ITALICS, false);
+            addReplaceEmphasis(bb, EmphasisType.BOLD, true);
+        });
+        Assert.assertTrue(result.startsWith("boldbold | emphasis [bold:[ITALICS], bold:[ITALICS]]"), result);
+    }
+
+    /** A3: Replace refuses Find formatting with nothing to replace it with, like Replace All */
+    @Test
+    public void replaceFormattingOnlyNeedsSomethingToReplaceWith() {
+        BBTestRunner bb = new BBTestRunner(alreadyBold);
+        startSearch(bb, "", "", false);
+        openFormatting(bb);
+        addFindEmphasis(bb, EmphasisType.BOLD);
+        FindReplaceBotHelper.clickFind(bb);
+        FindReplaceBotHelper.clickReplace(bb);
+        clickOkIn("Warning");
+        assertEquals(emphasized(bb), List.of("bold:[BOLD]", "bold:[BOLD]"));
     }
 
     /** The dialog reopens with the last search's formatting, and must show it */

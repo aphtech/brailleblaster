@@ -25,12 +25,12 @@ import org.brailleblaster.perspectives.braille.mapping.elements.TextMapElement
 import org.brailleblaster.perspectives.braille.messages.Sender
 import org.brailleblaster.perspectives.braille.stylers.StyleHandler
 import org.brailleblaster.perspectives.mvc.events.ModifyEvent
+import org.brailleblaster.utd.utils.stripUTDRecursive
 import org.eclipse.swt.graphics.Point
 
 class Replace {
 
     var replaceClickCount = 0
-    var doExtraFind = false
 
     fun replace(m: Manager, click: Click): Boolean {
         //println("Replace.replace; clickCount:" + replaceClickCount)
@@ -46,10 +46,12 @@ class Replace {
             //println("Node is not null")
             if (!SearchUtils.checkUneditable(node)) {
                 //println("Node is editable")
-                replaceControl(m, click, domCon, viewCon)
+                val resumeAt = replaceControl(m, click, domCon, viewCon)
 
                 //Tell the manager the document has changed - but haven't we done this already?
                 m.waitForFormatting(true)
+                //Find Next starts after the replaced text, so it never finds what was just inserted or kept
+                resumeAt?.let { m.textView.setSelection(it.coerceIn(0, m.textView.charCount)) }
 
                 //Update the view state and click object
                 val end = viewCon.currentViewState
@@ -57,15 +59,10 @@ class Replace {
                 //I'm not sure that SavedSearches actually works as expected
                 SavedSearches.addToMemory(click)
 
-                //Using find() here advances the text selection. It's stupid but it works.
-                val fm = Find()
-                if (doExtraFind) {
-                    //Equally stupid is this solution: performing an extra find() when replacing the same case-sensitive word
-                    fm.find(m, click, domCon, viewCon)
-                    doExtraFind = false
-                }
-
-                return fm.find(m, click, domCon, viewCon)
+                //Find the next match from the cursor, with search state made after replacing: the old
+                //state still lists the nodes that replacing split or removed
+                val next = Click(click.settings, end, true)
+                return Find().find(m, next, DOMControl(next), ViewControl(m, next))
             } else {
                 return false
             }
@@ -76,75 +73,58 @@ class Replace {
     }
 
 
-    //The "Brains" of the replace function. Deals with calculating text positions and all that horrible stuff.
-    private fun replaceControl(m: Manager, click: Click, domCon: DOMControl, viewCon: ViewControl) {
+    /**
+     * The "Brains" of the replace function. Replaces the selected match and returns the view offset
+     * just after the replaced text, where Find Next should continue (null to leave the cursor alone).
+     */
+    private fun replaceControl(m: Manager, click: Click, domCon: DOMControl, viewCon: ViewControl): Int? {
         val selection: Point = m.textView.selection
         val array: Array<TextMapElement> = m.mapList.getElementsOneByOne(selection.x, selection.y).toTypedArray()
         val acrossNodes = array.size > 1
         val nodeList: MutableList<Node> = ArrayList()
-        //println("ReplaceControl initialized")
+        var resumeAt: Int? = null
 
-        val replaceString = click.settings.replaceString
-        if (!replaceString.isNullOrEmpty()) {
-            var n: Node
-            var nodeStart: Int
-            var nodeEnd: Int
-            var selectionStart: Int
-            var selectionEnd: Int
-
-            if (acrossNodes) {
-                n = viewCon.acrossNodeReplace(array, selection.x, selection.y)
-                nodeStart = selection.x
-                selectionStart = nodeStart
-                nodeEnd = selection.y
-                selectionEnd = nodeEnd
-            } else {
-                n = array[0].node
-                nodeStart = array[0].getStart(m.mapList)
-                nodeEnd = array[0].getEnd(m.mapList)
-                selectionStart = selection.x
-                selectionEnd = selection.y
-            }
-
-            val viewText: String = m.textView.getText(nodeStart, nodeEnd - 1)
+        val replaceString = click.settings.replaceString.orEmpty()
+        if (replaceString.isEmpty() && click.settings.replaceHasAttributes()) {
+            //Replacing formatting only: keep the text, and format just the matched part of each node
+            nodeList += splitToSelection(m, array, selection, domCon)
+            resumeAt = selection.y
+        } else if (click.settings.findHasText() || replaceString.isNotEmpty()) {
+            //With an empty Replace With box and no formatting this deletes the match, like Replace All
             //Same capitalization rule as Replace All, worked out from the text being replaced
-            val inserted = SearchUtils.matchReplaceCase(
+            val inserted = if (replaceString.isEmpty()) "" else SearchUtils.matchReplaceCase(
                 m.textView.selectionText, replaceString, click.settings.isFindCaseSensitive
             )
-            //When the inserted text is itself a match, Find would select it again; skip past it
-            doExtraFind = SearchUtils.matchPhrase(inserted, click, false).hasNext()
-            var before = viewText.take(selectionStart - nodeStart)
-            val textWithControlChars = before.length
-            //Strip out windows newlines
-            before = before
-                .replace("\n".toRegex(), "")
-                .replace("\r".toRegex(), "")
-
-            val textNoControlChars = before.length
-            val controlCharsBeforeText = textWithControlChars - textNoControlChars
-            //Strip out windows newlines
-            val after = viewText.substring(selectionEnd - nodeStart)
-                .replace("\n".toRegex(), "")
-                .replace("\r".toRegex(), "")
-
-            (n as Text).value = before + inserted + after
-
-            val oldLength = selectionEnd - selectionStart
-            val newLength: Int = inserted.length
-            selectionEnd = selectionEnd - controlCharsBeforeText + (newLength - oldLength)
-            selectionStart = nodeStart + before.length
-
-            if (click.settings.replaceHasAttributes()) {
-                n = domCon.split(n, nodeStart, nodeEnd, selectionStart, selectionEnd)
+            val n: Text
+            val before: String
+            val after: String
+            if (acrossNodes) {
+                //The nodes are joined, and the match is a node of its own
+                n = viewCon.acrossNodeReplace(array, selection.x, selection.y) as Text
+                before = ""
+                after = ""
+            } else {
+                //The text around the match comes from the node: the view can leave out or add white space
+                n = array[0].node as Text
+                val start = array[0].getStart(m.mapList)
+                val to = printLength(m, start, selection.y).coerceAtMost(n.value.length)
+                val from = printLength(m, start, selection.x).coerceAtMost(to)
+                before = n.value.substring(0, from)
+                after = n.value.substring(to)
             }
+            n.value = before + inserted + after
 
-            if (n is Text && n.value.isEmpty()) {
-                n = n.findBlock()
+            var result: Node = n
+            if (click.settings.replaceHasAttributes() && inserted.isNotEmpty()) {
+                result = domCon.split(n, 0, n.value.length, before.length, before.length + inserted.length)
             }
-
-            nodeList.add(n)
+            if (result is Text && result.value.isEmpty()) {
+                result = result.findBlock()
+            }
+            nodeList.add(result)
+            resumeAt = selection.x + inserted.length
         } else {
-            //println("replace has no text")
+            //Nothing to replace with: the dialog refuses this, so nothing changes
             for (textMapElement in array) {
                 nodeList.add(textMapElement.node)
             }
@@ -178,6 +158,27 @@ class Replace {
             SearchUtils.changeContainer(nodeList, click.settings.replaceContainerFormatting, m)
         }
 
+        //Reformat the changed text from scratch, as Replace All does, so both give the same braille
+        nodeList.forEach { node -> (node as? Element ?: node.parent as? Element)?.stripUTDRecursive() }
         m.simpleManager.dispatchEvent(ModifyEvent(Sender.SEARCH, nodeList, true))
+        return resumeAt
     }
+
+    /**
+     * Splits each text node in the selection at the selection's edges, and returns the selected pieces.
+     * The view can show line breaks inside a node's text, so view offsets are counted without them.
+     */
+    private fun splitToSelection(
+        m: Manager, array: Array<TextMapElement>, selection: Point, domCon: DOMControl
+    ): List<Node> = array.mapNotNull { tme ->
+        val node = tme.node as? Text ?: return@mapNotNull null
+        val start = tme.getStart(m.mapList)
+        val end = tme.getEnd(m.mapList)
+        val from = printLength(m, start, maxOf(selection.x, start))
+        val to = printLength(m, start, minOf(selection.y, end)).coerceAtMost(node.value.length)
+        if (from >= to) null else domCon.split(node, 0, node.value.length, from, to)
+    }
+
+    private fun printLength(m: Manager, start: Int, pos: Int): Int =
+        if (pos <= start) 0 else m.textView.getText(start, pos - 1).count { it != '\r' && it != '\n' }
 }

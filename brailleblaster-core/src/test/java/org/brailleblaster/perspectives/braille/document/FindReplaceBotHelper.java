@@ -268,13 +268,16 @@ public class FindReplaceBotHelper {
     public static String summary(BBTestRunner bb) {
         List<String> styles = new ArrayList<>();
         collectStyles(bb.getDoc().getRootElement(), styles);
-        return bb.textViewTools.getTextStripped() + " | emphasis " + emphasized(bb) + " | styles " + styles;
+        return bb.textViewTools.getTextStripped() + " | emphasis " + emphasized(bb) + " | styles " + styles
+                + " | braille " + bb.brailleViewTools.getTextStripped();
     }
 
     private static void collectStyles(Element element, List<String> out) {
         if (BBX.BLOCK.isA(element)) {
-            String style = element.getAttributeValue("overrideStyle");
-            out.add(printText(element) + ":" + (style == null ? "-" : style));
+            // White space at the end of a paragraph isn't shown in print or braille. Replace All's
+            // reformatting drops it and Replace's keeps it, so it isn't compared.
+            out.add(printText(element).stripTrailing() + ":"
+                    + BBX._ATTRIB_OVERRIDE_STYLE.getOptional(element).orElse("-"));
         }
         for (int i = 0; i < element.getChildCount(); i++) {
             if (element.getChild(i) instanceof Element child && !UTDElements.BRL.isA(child)) {
