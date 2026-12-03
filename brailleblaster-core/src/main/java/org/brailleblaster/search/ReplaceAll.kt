@@ -29,7 +29,9 @@ import org.brailleblaster.perspectives.braille.stylers.StyleHandler
 import org.brailleblaster.perspectives.mvc.events.ModifyEvent
 import org.brailleblaster.search.SearchCriteria.StyleFormatting
 import org.brailleblaster.utd.internal.xml.XMLHandler
+import org.brailleblaster.utd.utils.TableUtils
 import org.brailleblaster.utd.utils.stripUTDRecursive
+import org.brailleblaster.utils.xml.UTD_NS
 
 class ReplaceAll(private val man: Manager, private val click: Click) {
     private var numberReplaceAlls = 0
@@ -41,10 +43,6 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         numberReplaceAlls = 0
         //First add the nodes with matching text to the array
         var nodeArray: List<Node> = replaceAllText()
-
-        if (click.settings.findHasAttributes() && click.settings.replaceHasAttributes()) {
-            numberReplaceAlls = nodeArray.size
-        }
 
         for (node in nodeArray) {
             (node.parent as? Element)?.stripUTDRecursive()
@@ -92,14 +90,19 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
             val starts = run.runningFold(0) { offset, text -> offset + text.value.length }
             val joined = run.joinToString("") { it.value }
             val matches = matchesIn(joined, run, starts)
-            numberReplaceAlls += matches.size
             if (matches.isEmpty()) {
                 continue
             }
-            if (run.any { XMLHandler.ancestorVisitor(it) { node -> BBX.CONTAINER.TABLE.isA(node) } != null }) {
-                tableDoubles += matches.size
+            val table = XMLHandler.ancestorVisitorElement(run[0]) { BBX.CONTAINER.TABLE.isA(it) }
+            if (table != null) {
+                //Tables are changed in the table editor. Their formatted copy holds the same text, so
+                //only the original is counted.
+                if (table.getAttribute(TableUtils.ATTRIB_TABLE_COPY, UTD_NS) == null) {
+                    tableDoubles += matches.size
+                }
                 continue
             }
+            numberReplaceAlls += matches.size
             //From the last match back, so the positions of the matches before it don't move
             for (match in matches.sortedByDescending { it.start }) {
                 val parts = run.indices.filter { starts[it] < match.end && starts[it + 1] > match.start }.map {
@@ -123,8 +126,6 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
                 addRange(node, range)
             }
         }
-        numberReplaceAlls -= tableDoubles
-        tableDoubles = (tableDoubles / 2)
         return changed.mapTo(ArrayList()) { SearchUtils.removeIfEmpty(it) }
     }
 

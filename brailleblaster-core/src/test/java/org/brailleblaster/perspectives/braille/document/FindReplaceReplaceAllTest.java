@@ -443,6 +443,29 @@ public class FindReplaceReplaceAllTest {
         assertEquals(selection.y, end, "selection end");
     }
 
+    /** The notice counts the replaced matches and, once each, the matches left in a table */
+    @Test
+    public void replaceAllCountsTableMatchesOnce() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("",
+                "<p>word word</p><table><tr><td>word</td><td>word</td></tr><tr><td>word</td><td>other</td></tr></table>"));
+        startSearch(bb, "word", "x", false);
+        FindReplaceBotHelper.clickReplaceAll(bb);
+        ViewTestRunner.doPendingSWTWork();
+        Shell notice = Arrays.stream(Display.getCurrent().getShells())
+                .filter(shell -> !shell.isDisposed() && shell.isVisible() && shell.getParent() != null
+                        && shell.getText().isEmpty())
+                .findFirst().orElseThrow();
+        List<String> labels = new ArrayList<>();
+        for (org.eclipse.swt.widgets.Control control : notice.getChildren()) {
+            if (control instanceof org.eclipse.swt.widgets.Label label) {
+                labels.add(label.getText());
+            }
+        }
+        closeReplaceAllNotice(bb);
+        assertEquals(labels.subList(1, labels.size()),
+                List.of("2 Instances Replaced", "3 Instances in tables.  Use table editor"));
+    }
+
     private static String replaceAllText(Document doc, String find, String replace, boolean matchCase) {
         BBTestRunner bb = new BBTestRunner(doc);
         startSearch(bb, find, replace, matchCase);
