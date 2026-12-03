@@ -24,6 +24,7 @@ import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.mvc.modules.misc.StylesMenuModule
 import org.brailleblaster.search.SearchCriteria.*
 import org.brailleblaster.utd.internal.xml.XMLHandler
+import org.brailleblaster.utd.internal.xml.shallowcopy
 import org.brailleblaster.utd.internal.xml.splitNode
 import org.brailleblaster.utd.properties.EmphasisType
 import org.brailleblaster.utd.properties.UTDElements
@@ -138,16 +139,30 @@ object SearchUtils {
      */
     @JvmStatic
     fun replaceMatches(text: String, matches: List<StartEndPair>, replacement: String?, matchCase: Boolean): String =
-        buildString {
+        replaceMatchesWithRanges(text, matches, replacement, matchCase).first
+
+    /**
+     * Like [replaceMatches], and also returns where each replaced match is in the new text, so formatting
+     * can be put on just those parts.
+     */
+    fun replaceMatchesWithRanges(
+        text: String, matches: List<StartEndPair>, replacement: String?, matchCase: Boolean
+    ): Pair<String, List<StartEndPair>> {
+        val ranges = ArrayList<StartEndPair>()
+        val result = buildString {
             var last = 0
             matches.sortedBy { it.start }.forEach { pair ->
                 append(text, last, pair.start)
                 val matched = text.substring(pair.start, pair.end)
-                append(replacement?.let { matchReplaceCase(matched, it, matchCase) } ?: matched)
+                val inserted = replacement?.let { matchReplaceCase(matched, it, matchCase) } ?: matched
+                ranges += StartEndPair(length, length + inserted.length)
+                append(inserted)
                 last = pair.end
             }
             append(text, last, text.length)
         }
+        return result to ranges
+    }
 
     /**
      * @param node
@@ -359,10 +374,14 @@ On node $node"""
         return node
     }
 
-    //Override current emphasis set in the element with a new one.
+    /**
+     * Changes the emphasis of [node] only. When the node shares its emphasis element with other text, the
+     * element is split first, so the rest keeps the emphasis it had.
+     */
     internal fun modifyEmphasis(node: Node, ef: List<EmphasisFormatting>) {
         val addEmphasisEnum = makeEnumFromList(ef, false)
         val removeEmphasisEnum = makeEnumFromList(ef, true)
+        isolateInEmphasis(node)
         val element = node.parent
         if (element is Element) {
             if (BBX.INLINE.EMPHASIS.isA(element)) {
@@ -388,6 +407,50 @@ On node $node"""
                 wrapNewInEmphasis(addEmphasisEnum, node as Text)
             }
         }
+    }
+
+    /**
+     * When [node] is in an emphasis element with other children, moves the children before and after it
+     * into copies of the element, so [node] is the only child of its own element.
+     */
+    private fun isolateInEmphasis(node: Node) {
+        val element = node.parent as? Element ?: return
+        if (!BBX.INLINE.EMPHASIS.isA(element) || element.childCount == 1) {
+            return
+        }
+        val parent = element.parent
+        //The braille of the element is out of date once it is split
+        (parent as? Element)?.stripUTDRecursive()
+        val at = element.indexOf(node)
+        val before = (0 until at).map { element.getChild(it) }
+        val after = (at + 1 until element.childCount).map { element.getChild(it) }
+        fun moveToCopy(children: List<Node>, index: Int) {
+            if (children.isEmpty()) return
+            val copy = element.shallowcopy()
+            children.forEach { it.detach(); copy.appendChild(it) }
+            parent.insertChild(copy, index)
+        }
+        moveToCopy(after, parent.indexOf(element) + 1)
+        moveToCopy(before, parent.indexOf(element))
+    }
+
+    /**
+     * Splits [text] at the edges of [ranges] and returns the pieces that the ranges cover, one for each
+     * range that isn't empty.
+     */
+    internal fun splitAtRanges(text: Text, ranges: List<StartEndPair>): List<Text> {
+        val wanted = ranges.filter { it.end > it.start }
+        if (wanted.isEmpty()) {
+            return emptyList()
+        }
+        val cuts = wanted.flatMap { listOf(it.start, it.end) }.filter { it in 1 until text.value.length }
+            .distinct().sorted()
+        if (cuts.isEmpty()) {
+            return listOf(text)
+        }
+        val pieces = text.splitNode(*cuts.toIntArray())
+        val starts = pieces.runningFold(0) { offset, piece -> offset + piece.value.length }
+        return pieces.filterIndexed { i, _ -> wanted.any { it.start == starts[i] } }
     }
 
     /**

@@ -19,6 +19,7 @@ import nu.xom.Element
 import nu.xom.Node
 import nu.xom.Text
 import nu.xom.XPathContext
+import java.util.IdentityHashMap
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.braille.messages.Sender
@@ -77,9 +78,8 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         get() = click.settings.replaceString
             .takeUnless { it.isNullOrEmpty() && click.settings.replaceHasAttributes() }
 
-    /** The text that is in the document where a match was replaced */
-    private val replacedPhrase: String
-        get() = replaceText ?: click.settings.findString.orEmpty()
+    /** Where the replaced text is in each changed node, so formatting goes on just that text */
+    private val replacedRanges = IdentityHashMap<Text, List<SearchUtils.StartEndPair>>()
 
     private fun replaceAllText(): ArrayList<Node> {
         tableDoubles = 0
@@ -106,7 +106,10 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
                 continue
             }
             //Every match is worked out from the text before any replacing, each with its own capitalization
-            tn.value = SearchUtils.replaceMatches(tn.value, matches, replaceText, click.settings.isFindCaseSensitive)
+            val (text, ranges) =
+                SearchUtils.replaceMatchesWithRanges(tn.value, matches, replaceText, click.settings.isFindCaseSensitive)
+            tn.value = text
+            replacedRanges[tn] = ranges
             nodeArray.add(tn)
         }
         numberReplaceAlls -= tableDoubles
@@ -114,64 +117,14 @@ class ReplaceAll(private val man: Manager, private val click: Click) {
         return nodeArray
     }
 
+    /** Changes the emphasis of the replaced text only, the same way Replace does */
     private fun replaceAllEmphasis(nodeArray: List<Node>): List<Node> {
-        val newArray: MutableList<Node> = ArrayList()
-        val addEmphasisEnum =
-            SearchUtils.makeEnumFromList(click.settings.replaceEmphasisFormatting, false)
-        val removeEmphasisEnum =
-            SearchUtils.makeEnumFromList(click.settings.replaceEmphasisFormatting, true)
-
-        for (n in nodeArray) {
-            var tn = n as Text
-            val nodeValue = tn.value
-            var matches = matchReplaced(nodeValue)
-
-            val element = n.parent
-            if (element is Element) {
-                if (BBX.INLINE.EMPHASIS.isA(element)) {
-                    val existingEnum = BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS[element]
-
-                    existingEnum.removeAll(removeEmphasisEnum)
-                    existingEnum.addAll(addEmphasisEnum)
-
-                    //All emphasis removed from the set
-                    if (existingEnum.isEmpty()) {
-                        //We removed the only emphasis, get rid of the wrapper
-                        val pn = element.parent as Element
-                        pn.stripUTDRecursive()
-                        n.detach()
-                        pn.replaceChild(element, n)
-                    } else {
-                        //Set the modified emphasis
-                        BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS[element] = existingEnum
-                    }
-                    newArray.add(n)
-                } else {
-                    while (matches.hasNext()) {
-                        val pair = matches.next
-                        val re = SearchUtils.addEmphasisNoViews(tn, pair.start, pair.end, addEmphasisEnum)
-                        for (j in 0..re.index) {
-                            newArray.add(re.nodes[j])
-                        }
-                        if (re.nodes.size > re.index + 1) {
-                            tn = re.nodes[re.index + 1]
-                            matches = matchReplaced(tn.value)
-                        } else {
-                            break
-                        }
-                    }
-                }
-            }
+        val replaced = nodeArray.flatMap { node ->
+            SearchUtils.splitAtRanges(node as Text, replacedRanges[node].orEmpty())
         }
-        val parents: MutableList<Node> = ArrayList()
-        for (node in newArray) {
-            parents.add(node.parent)
-        }
-
-        return SearchUtils.cleanEmptyInlineAttributes(parents)
+        replaced.forEach { SearchUtils.modifyEmphasis(it, click.settings.replaceEmphasisFormatting) }
+        return SearchUtils.cleanEmptyInlineAttributes(replaced.map { it.parent })
     }
-
-    private fun matchReplaced(text: String) = matchesOf(text, replacedPhrase)
 
     /**
      * The matches of [phrase] in [text]. With no Find text only the formatting is searched for, so a text

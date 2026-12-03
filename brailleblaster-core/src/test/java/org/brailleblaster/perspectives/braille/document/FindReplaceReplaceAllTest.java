@@ -262,6 +262,32 @@ public class FindReplaceReplaceAllTest {
         Assert.assertTrue(result.startsWith("good bad good Bad | emphasis [bad:[BOLD], Bad:[BOLD]]"), result);
     }
 
+    /** Only the replaced text gets the emphasis, not the same word that was already there */
+    @Test
+    public void emphasisGoesOnlyOnReplacedText() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(
+                TestXMLUtils.generateBookDoc("", "<p>cat dog</p>"),
+                bb -> {
+                    startSearch(bb, "dog", "cat", false);
+                    openFormatting(bb);
+                    addReplaceEmphasis(bb, EmphasisType.BOLD, false);
+                });
+        Assert.assertTrue(result.startsWith("cat cat | emphasis [cat:[BOLD]]"), result);
+    }
+
+    /** A match inside bold text gets italics too; the rest of the bold text stays only bold */
+    @Test
+    public void emphasisInsideEmphasisChangesOnlyTheMatch() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(
+                TestXMLUtils.generateBookDoc("", "<p><strong>good bad</strong></p>"),
+                bb -> {
+                    startSearch(bb, "bad", "", false);
+                    openFormatting(bb);
+                    addReplaceEmphasis(bb, EmphasisType.ITALICS, false);
+                });
+        Assert.assertTrue(result.startsWith("good bad | emphasis [good :[BOLD], bad:[BOLD, ITALICS]]"), result);
+    }
+
     @Test
     public void styleOnlyAgrees() {
         String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(

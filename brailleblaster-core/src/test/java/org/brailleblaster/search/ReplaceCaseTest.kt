@@ -95,4 +95,14 @@ class ReplaceCaseTest {
         val matches = SearchUtils.matchPhrase(text, "bad", matchCase = false, wholeWord = false).indices
         assertEquals(replaceMatches(text, matches, "", false), "good  good ")
     }
+
+    @Test
+    fun rangesAreWhereTheReplacedTextEnds() {
+        val text = "cat dog dog"
+        val matches = SearchUtils.matchPhrase(text, "dog", matchCase = false, wholeWord = false).indices
+        val (result, ranges) = SearchUtils.replaceMatchesWithRanges(text, matches, "bird", false)
+        assertEquals(result, "cat bird bird")
+        assertEquals(ranges.map { result.substring(it.start, it.end) }, listOf("bird", "bird"))
+        assertEquals(ranges.map { it.start }, listOf(4, 9))
+    }
 }
