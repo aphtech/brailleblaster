@@ -17,6 +17,7 @@ package org.brailleblaster.search
 
 import nu.xom.*
 import org.brailleblaster.bbx.BBX
+import org.brailleblaster.bbx.findBlockOrNull
 import org.brailleblaster.math.mathml.MathMLElement
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.braille.mapping.elements.TableTextMapElement
@@ -46,6 +47,10 @@ class ViewControl(val m: Manager, val click: Click) {
         val y = m.textView.selectionRange.y + x
 
         if (checkUneditable(current)) {
+            return null
+        }
+        //A selection across a paragraph break is never a match: Find skips those
+        if (!inOneBlock(coveredElements(x, y))) {
             return null
         }
 
@@ -262,13 +267,25 @@ class ViewControl(val m: Manager, val click: Click) {
     }
 
     /**
-     * True when every node the match covers is one that can match. The range lookup also gives the element
-     * that ends where the match starts; it isn't part of the match, so it doesn't count.
+     * True when the match is in one paragraph and every node it covers is one that can match. Replace All
+     * searches one paragraph at a time, so Find skips matches that cross a paragraph break.
      */
     private fun isAllowedMatch(start: Int, end: Int, possiblesCorrectAttributes: List<Node?>): Boolean =
-        m.mapList.getElementInSelectedRange(start, end)
-            .filter { it.getEnd(m.mapList) > start }
-            .all { possiblesCorrectAttributes.contains(it.node) || it is TableTextMapElement || it is MathMLElement }
+        coveredElements(start, end).let { covered ->
+            inOneBlock(covered) && covered.all {
+                possiblesCorrectAttributes.contains(it.node) || it is TableTextMapElement || it is MathMLElement
+            }
+        }
+
+    /**
+     * The map elements the text from [start] to [end] covers. The range lookup also gives the element
+     * that ends where the text starts; it isn't part of the text, so it is left out.
+     */
+    private fun coveredElements(start: Int, end: Int): List<TextMapElement> =
+        m.mapList.getElementInSelectedRange(start, end).filter { it.getEnd(m.mapList) > start }
+
+    private fun inOneBlock(elements: List<TextMapElement>): Boolean =
+        elements.mapNotNull { it.node?.findBlockOrNull() }.distinct().size <= 1
 
     fun getNodeFromBeginning(section: Int): List<Node> {
         val array: MutableList<Node> = ArrayList()

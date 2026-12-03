@@ -168,21 +168,19 @@ public class FindAndReplaceTest {
     /** The phrase goes across two paragraphs: the space matches the line break */
     @Test
     public void findOddSpacing() {
+        // The text runs across two paragraphs; Find skips matches across a paragraph break
         BBTestRunner bb = new BBTestRunner(oddSpacing);
-        FindReplaceBotHelper.closeDialogs();
-        findWithDialog(bb, odd);
-        String text = bb.textViewTools.widget.getSelectionText().replaceAll("\\s+", " ");
-        assertEquals(text, odd);
+        FindReplaceBotHelper.startSearch(bb, odd, "", false);
+        FindReplaceBotHelper.clickFind(bb);
+        Assert.assertTrue(FindReplaceBotHelper.searchEnded(), "found across the paragraph break");
     }
 
     @Test
     public void replaceOddSpacing() {
-        BBTestRunner bb = new BBTestRunner(oddSpacing);
-        FindReplaceBotHelper.closeDialogs();
-        findWithDialog(bb, odd);
-        replaceBox(bb).setText(replaced);
-        FindReplaceBotHelper.clickReplace(bb);
-        assertEquals(bb.textViewTools.getTextStripped(), replaced);
+        // Neither button replaces a match across a paragraph break
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(oddSpacing,
+                bb -> FindReplaceBotHelper.startSearch(bb, odd, replaced, false));
+        Assert.assertTrue(result.contains("styles [Test with:-, odd spacing:-]"), result);
     }
 
     /*
@@ -254,6 +252,33 @@ public class FindAndReplaceTest {
         assertSelection(bb, 0, 4);
         FindReplaceBotHelper.clickFind(bb);
         assertSelection(bb, 4, 8);
+    }
+
+    /** A match across a paragraph break is skipped by Find, in both directions, as Replace All skips it */
+    @Test
+    public void findSkipsMatchesAcrossParagraphs() {
+        BBTestRunner bb = new BBTestRunner(TestXMLUtils.generateBookDoc("",
+                "<p>the end</p><p>start here, end start</p>"));
+        FindReplaceBotHelper.startSearch(bb, "end start", "", false);
+        FindReplaceBotHelper.clickFind(bb);
+        // The view puts a line break (two characters) between the paragraphs
+        assertSelection(bb, 21, 30);
+        FindReplaceBotHelper.closeDialogs();
+
+        bb.textViewTools.navigate(21);
+        FindReplaceBotHelper.startSearch(bb, "end start", "", false);
+        FindReplaceBotHelper.clickDirectionUp(bb);
+        FindReplaceBotHelper.clickFind(bb);
+        Assert.assertTrue(FindReplaceBotHelper.searchEnded(), "the match across the paragraphs was found");
+    }
+
+    /** Replace and Replace All both leave a match across a paragraph break alone */
+    @Test
+    public void replaceSkipsMatchesAcrossParagraphs() {
+        String result = FindReplaceBotHelper.replaceAndReplaceAllAgree(
+                TestXMLUtils.generateBookDoc("", "<p>the end</p><p>start here, end start</p>"),
+                bb -> FindReplaceBotHelper.startSearch(bb, "end start", "x", false));
+        Assert.assertTrue(result.contains("styles [the end:-, start here, x:-]"), result);
     }
 
     @Test
