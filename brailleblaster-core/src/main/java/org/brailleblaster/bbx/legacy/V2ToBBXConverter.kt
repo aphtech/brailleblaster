@@ -241,7 +241,7 @@ object V2ToBBXConverter {
         private fun emit(parent: Element, elem: Element) {
             if (pendingNewPages > 0 && BBX.BLOCK.isA(elem)) {
                 BBXDynamicOptionStyleMap.setStyleOptionAttrib(
-                    elem, org.brailleblaster.utd.Style.StyleOption.NEW_PAGES_BEFORE, pendingNewPages
+                    elem, Style.StyleOption.NEW_PAGES_BEFORE, pendingNewPages
                 )
                 pendingNewPages = 0
             }
@@ -493,7 +493,7 @@ object V2ToBBXConverter {
                     container = currentSection.second
                 }
                 if (category != null) {
-                    if (currentCategory?.first != categoryName || currentCategory?.second?.parent !== container) {
+                    if (currentCategory?.first != categoryName || currentCategory.second.parent !== container) {
                         currentCategory = categoryName to BBX.CONTAINER.TPAGE_CATEGORY.create(category).also { container.appendChild(it) }
                     }
                     container = currentCategory.second
