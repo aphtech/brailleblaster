@@ -31,6 +31,7 @@ import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.settings.UTDManager
 import org.brailleblaster.settings.UTDManager.Companion.loadStyleDefinitions
 import org.brailleblaster.settings.UTDManager.Companion.preferredFormatStandard
+import org.brailleblaster.utd.Style
 import org.brailleblaster.utd.config.DocumentUTDConfig
 import org.brailleblaster.utd.config.StyleDefinitions
 import org.brailleblaster.utd.properties.EmphasisType
@@ -273,7 +274,7 @@ object V2ToBBXConverter {
                 .filter { it.localName.startsWith(BBXDynamicOptionStyleMap.OPTION_ATTRIB_PREFIX) }
                 .forEach { attribute ->
                     val name = attribute.localName.removePrefix(BBXDynamicOptionStyleMap.OPTION_ATTRIB_PREFIX)
-                    val option = org.brailleblaster.utd.Style.StyleOption.values().firstOrNull { it.optionName == name }
+                    val option = Style.StyleOption.entries.firstOrNull { it.optionName == name }
                     val value = attribute.value.trim()
                     // lineSpacing is left out: the current formatter does not implement it
                     val valid = when (name) {
@@ -489,13 +490,13 @@ object V2ToBBXConverter {
                         currentSection = sectionName to BBX.CONTAINER.TPAGE_SECTION.create(section).also { tpage.appendChild(it) }
                         currentCategory = null
                     }
-                    container = currentSection!!.second
+                    container = currentSection.second
                 }
                 if (category != null) {
                     if (currentCategory?.first != categoryName || currentCategory?.second?.parent !== container) {
                         currentCategory = categoryName to BBX.CONTAINER.TPAGE_CATEGORY.create(category).also { container.appendChild(it) }
                     }
-                    container = currentCategory!!.second
+                    container = currentCategory.second
                 }
                 convertParagraph(block, container)
             }
