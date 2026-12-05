@@ -35,5 +35,5 @@ interface DocumentManager {
     fun canReuseTab(): Boolean
 
     //performs any necessary clean-up before opening a document within the current tab
-    fun reuseTab(file: String?)
+    fun reuseTab(file: String)
 }

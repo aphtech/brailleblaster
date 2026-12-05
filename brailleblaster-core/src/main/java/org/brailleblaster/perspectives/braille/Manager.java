@@ -1658,7 +1658,7 @@ public class Manager extends Controller {
     }
 
     @Override
-    public void reuseTab(String file) {
+    public void reuseTab(@NonNull String file) {
         closeUntitledTab();
         openDocument(Paths.get(file));
         if (docCount > 0)
