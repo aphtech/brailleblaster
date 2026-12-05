@@ -20,18 +20,16 @@ import nu.xom.Text
 import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.internal.xml.splitNode
 
-class DOMControl(private val click: Click) {
-    val possiblesCorrectAttributes: MutableList<Node> = ArrayList()
-    private val possiblesPastStart: MutableList<Node> = ArrayList()
-
-    init {
-        val allNodes = FastXPath.following(click.initialView.mapElement.node).filterIsInstance<Text>()
-        possiblesPastStart += allNodes
-        if (SearchUtils.checkCorrectAttributes(click.initialView.mapElement.node, click)) {
-            possiblesCorrectAttributes.add(0, click.initialView.mapElement.node)
-            // following::text will not add the current element
-        }
-        possiblesCorrectAttributes += allNodes.filter { SearchUtils.checkCorrectAttributes(it, click) }
+/**
+ * @param forward true to collect the nodes after the start node, false for the
+ * nodes before it (nearest first). The start node, when it matches, comes first.
+ */
+class DOMControl(private val click: Click, forward: Boolean = true) {
+    val possiblesCorrectAttributes: MutableList<Node> = click.initialView.mapElement.node.let { start ->
+        val others = if (forward) FastXPath.following(start) else FastXPath.preceding(start).asSequence()
+        (sequenceOf(start) + others.filterIsInstance<Text>())
+            .filter { SearchUtils.checkCorrectAttributes(it, click) }
+            .toMutableList()
     }
 
     fun searchNoView(array: List<Node>): String {

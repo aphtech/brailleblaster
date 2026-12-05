@@ -13,20 +13,16 @@
  * You should have received a copy of the GNU General Public License along
  * with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-package org.brailleblaster.tools
+package org.brailleblaster.util
 
-import org.brailleblaster.perspectives.mvc.menu.BBSelectionData
-import org.brailleblaster.perspectives.mvc.menu.TopMenu
-import org.brailleblaster.search.SearchConstants
-import org.eclipse.swt.SWT
-
-object RepeatSearchTool : MenuTool {
-    override val topMenu = TopMenu.EDIT
-    override val title = SearchConstants.REPEAT_SEARCH
-    override val accelerator = SWT.F3
-    override val enableListener = null
-    override val sharedItem = null
-    override fun onRun(bbData: BBSelectionData) {
-        bbData.manager.repeatLastSearch()
-    }
+/**
+ * True while a command line export runs. The document is still opened through
+ * [org.brailleblaster.wordprocessor.WPManager] so it is translated and formatted exactly as in the
+ * editor, but no window or dialog is shown: messages are logged and printed instead, and any
+ * question that would need an answer takes the choice that leaves the user's files untouched.
+ */
+object Headless {
+    @Volatile
+    @JvmStatic
+    var active: Boolean = false
 }
