@@ -29,38 +29,20 @@ class NumberLineComponent(whole: String = "", decimal: String = "", numerator: S
   var intervalType = IntervalType.WHOLE
 
   init {
-    var w = whole
-    if (w.isNotEmpty()) {
-      val integer = w.toInt()
-      if (integer < 0) {
-        isMinus = true
-        w = abs(integer).toString()
+    fun processNumberString(number: String): String {
+      if (number.isNotEmpty()) {
+        val i = number.toInt()
+        if (i < 0) {
+          isMinus = true
+          return abs(i).toString()
+        }
       }
+      return number
     }
-    var dec = decimal
-    if (dec.isNotEmpty()) {
-      val integer = dec.toInt()
-      if (integer < 0) {
-        isMinus = true
-        dec = abs(integer).toString()
-      }
-    }
-    var n = numerator
-    if (n.isNotEmpty()) {
-      val integer = n.toInt()
-      if (integer < 0) {
-        isMinus = true
-        n = abs(integer).toString()
-      }
-    }
-    var d = denominator
-    if (d.isNotEmpty()) {
-      val integer = d.toInt()
-      if (integer < 0) {
-        isMinus = true
-        d = abs(integer).toString()
-      }
-    }
+    var w = processNumberString(whole)
+    val dec = processNumberString(decimal)
+    var n = processNumberString(numerator)
+    val d = processNumberString(denominator)
     if (isMinus && w.isEmpty() && n.isNotEmpty()) {
       n = "-$n"
     } else if (isMinus) {
