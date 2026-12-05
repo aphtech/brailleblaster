@@ -28,15 +28,14 @@ import org.slf4j.LoggerFactory
 class WorkingDialog(message: String?) : AutoCloseable {
     //Don't use FormUIUtils, user cannot close this window. No window at all for a command line export.
     private val shell: Shell? = if (Headless.active) null else Shell(Display.getCurrent(), SWT.TITLE or SWT.BORDER or SWT.ON_TOP)
-    private val shellMessage: Text?
+    private val shellMessage: Text? = shell?.let {
+        it.layout = GridLayout(1, false)
+        it.text = "Working..."
+        it.images = WPManager.newShellIcons()
+        Text(it, SWT.NONE)
+    }
 
     init {
-        shellMessage = shell?.let {
-            it.layout = GridLayout(1, false)
-            it.text = "Working..."
-            it.images = WPManager.newShellIcons()
-            Text(it, SWT.NONE)
-        }
         updateMessage(message)
 
         shell?.let {
