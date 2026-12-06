@@ -21,7 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.lang.reflect.Type
 
-class EmbosserConfigList(private val embosserConfigs: MutableList<EmbosserConfig> = mutableListOf(), @kotlin.jvm.Transient private var embossersFile: File? = null) : MutableList<EmbosserConfig> by embosserConfigs {
+class EmbosserConfigList(private val embosserConfigs: MutableList<EmbosserConfig> = mutableListOf(), @Transient private var embossersFile: File? = null) : MutableList<EmbosserConfig> by embosserConfigs {
 
     internal var defaultName: String? = null
     internal var lastUsedName: String? = null

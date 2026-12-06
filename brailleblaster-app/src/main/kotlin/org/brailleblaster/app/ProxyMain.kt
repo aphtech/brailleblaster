@@ -80,17 +80,18 @@ private val Path.isJarFile: Boolean
     get() = isRegularFile() && extension.equals("jar", ignoreCase = true)
 
 private val proxyClassLoader: ClassLoader by lazy {
-        val appClasspath: Array<URL> = (
-            System.getProperty("java.class.path").split(File.pathSeparatorChar).mapNotNull { if (it.isNotBlank()) Path(it) else null }
-                    + Path(brailleblasterPath, "lib").listJars()
-                    + Path(brailleblasterPath, "native", "${os.name}-${arch.name}".lowercase(), "lib").listJars()
-            ).mapNotNull { p ->
+        val appClasspath: Array<URL> = sequence {
+            yieldAll(System.getProperty("java.class.path").split(File.pathSeparatorChar)
+                .mapNotNull { if (it.isNotBlank()) Path(it) else null })
+            yieldAll(Path(brailleblasterPath, "lib").listJars())
+            yieldAll(Path(brailleblasterPath, "native", "${os.name}-${arch.name}".lowercase(), "lib").listJars())
+        }.mapNotNull { p ->
                 try {
                     p.takeIf { it.exists() }?.toUri()?.toURL()
                 } catch (_: MalformedURLException) {
                     null
                 }
-        }.toTypedArray()
+        }.toList().toTypedArray()
     URLClassLoader("BBClassLoader", appClasspath, ClassLoader.getPlatformClassLoader())
 }
 

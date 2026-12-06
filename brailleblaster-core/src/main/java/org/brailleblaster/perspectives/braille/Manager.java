@@ -1027,7 +1027,7 @@ public class Manager extends Controller {
 
     private void initializeReformattingCallback(Element startingNewPage) {
         int maxPages = calculateReformattingPages(startingNewPage) + 1;
-        Consumer<Integer> onComplete = (i) -> {
+        Consumer<Integer> onComplete = (_) -> {
             rebuiltSectionMapLatch = new CountDownLatch(1);
             rebuiltSectionLatch.countDown();
             try {
@@ -1658,7 +1658,7 @@ public class Manager extends Controller {
     }
 
     @Override
-    public void reuseTab(String file) {
+    public void reuseTab(@NonNull String file) {
         closeUntitledTab();
         openDocument(Paths.get(file));
         if (docCount > 0)
