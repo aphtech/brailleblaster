@@ -99,11 +99,7 @@ class TextView(manager: Manager, sash: Composite) : WPView(manager, sash) {
         super.initializeListeners()
         view.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
-                if (e.x != e.y) { //only fire if something's actually being selected (prevents weird edge cases)
-                    setSelection()
-                } else {
-                    setSelection()
-                }
+                setSelection()
             }
         }.also { selectionListener = it })
         val vkl = TextVerifyKeyListener(manager, this, state, selection, validator, editRecorder)
