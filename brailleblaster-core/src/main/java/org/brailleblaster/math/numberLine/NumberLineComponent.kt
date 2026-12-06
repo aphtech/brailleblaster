@@ -21,96 +21,102 @@ import org.brailleblaster.math.spatial.SpatialMathEnum.IntervalType
 import kotlin.math.abs
 
 class NumberLineComponent(whole: String = "", decimal: String = "", numerator: String = "", denominator: String = "") {
-  var whole = ""
-  var decimal = ""
-  var numerator = ""
-  var denominator = ""
-  var isMinus = false
-  var intervalType = IntervalType.WHOLE
-
-  init {
-    fun processNumberString(number: String): String {
-      if (number.isNotEmpty()) {
-        val i = number.toInt()
-        if (i < 0) {
-          isMinus = true
-          return abs(i).toString()
-        }
-      }
-      return number
-    }
-    var w = processNumberString(whole)
-    val dec = processNumberString(decimal)
-    var n = processNumberString(numerator)
-    val d = processNumberString(denominator)
-    if (isMinus && w.isEmpty() && n.isNotEmpty()) {
-      n = "-$n"
-    } else if (isMinus) {
-      w = "-$w"
-    }
-    this.whole = w
-    this.decimal = dec
-    this.numerator = n
-    this.denominator = d
-  }
-
-  val isEmpty: Boolean
-    get() = whole.isEmpty() && decimal.isEmpty() && numerator.isEmpty() && denominator.isEmpty()
-
-  class NumberLineComponentBuilder {
     var whole = ""
     var decimal = ""
     var numerator = ""
     var denominator = ""
-    fun whole(s: String): NumberLineComponentBuilder {
-      whole = s
-      return this
-    }
+    var isMinus = false
+    var intervalType = IntervalType.WHOLE
 
-    fun decimal(s: String): NumberLineComponentBuilder {
-      decimal = s
-      return this
-    }
-
-    fun numerator(s: String): NumberLineComponentBuilder {
-      numerator = s
-      return this
-    }
-
-    fun denominator(s: String): NumberLineComponentBuilder {
-      denominator = s
-      return this
-    }
-
-    fun build(): NumberLineComponent {
-      return NumberLineComponent(whole, decimal, numerator, denominator)
-    }
-  }
-
-  @get:Throws(MathFormattingException::class)
-  val fraction: Fraction
-    get() = try {
-      if (numerator.isNotBlank()) {
-        if (whole.isNotBlank()) {
-          Fraction.getFraction(whole.toInt(), numerator.toInt(), denominator.toInt())
-        } else {
-          Fraction.getFraction(numerator.toInt(), denominator.toInt())
+    init {
+        fun processNumberString(number: String): String {
+            if (number.isNotEmpty()) {
+                val i = number.toInt()
+                if (i < 0) {
+                    isMinus = true
+                    return abs(i).toString()
+                }
+            }
+            return number
         }
-      } else {
-        if (decimal.isNotBlank()) {
-          Fraction.getFraction("$whole.$decimal")
+
+        val w = processNumberString(whole)
+        val dec = processNumberString(decimal)
+        val n = processNumberString(numerator)
+        val d = processNumberString(denominator)
+        if (isMinus) {
+            if (w.isEmpty() && n.isNotEmpty()) {
+                this.whole = w
+                this.numerator = "-$n"
+            } else {
+                this.whole = "-$w"
+                this.numerator = n
+            }
         } else {
-          Fraction.getFraction(whole)
+            this.whole = w
+            this.numerator = n
         }
-      }
-    } catch (e: Exception) {
-      throw MathFormattingException(MathFormattingException.FRACTION_PARSING, e)
+        this.decimal = dec
+        this.denominator = d
     }
 
-  @Throws(MathFormattingException::class)
-  operator fun compareTo(o: NumberLineComponent): Int {
-    val thisFraction = fraction
-    val thatFraction = o.fraction
-    return thisFraction.compareTo(thatFraction)
-  }
+    val isEmpty: Boolean
+        get() = whole.isEmpty() && decimal.isEmpty() && numerator.isEmpty() && denominator.isEmpty()
+
+    class NumberLineComponentBuilder {
+        var whole = ""
+        var decimal = ""
+        var numerator = ""
+        var denominator = ""
+        fun whole(s: String): NumberLineComponentBuilder {
+            whole = s
+            return this
+        }
+
+        fun decimal(s: String): NumberLineComponentBuilder {
+            decimal = s
+            return this
+        }
+
+        fun numerator(s: String): NumberLineComponentBuilder {
+            numerator = s
+            return this
+        }
+
+        fun denominator(s: String): NumberLineComponentBuilder {
+            denominator = s
+            return this
+        }
+
+        fun build(): NumberLineComponent {
+            return NumberLineComponent(whole, decimal, numerator, denominator)
+        }
+    }
+
+    @get:Throws(MathFormattingException::class)
+    val fraction: Fraction
+        get() = try {
+            if (numerator.isNotBlank()) {
+                if (whole.isNotBlank()) {
+                    Fraction.getFraction(whole.toInt(), numerator.toInt(), denominator.toInt())
+                } else {
+                    Fraction.getFraction(numerator.toInt(), denominator.toInt())
+                }
+            } else {
+                if (decimal.isNotBlank()) {
+                    Fraction.getFraction("$whole.$decimal")
+                } else {
+                    Fraction.getFraction(whole)
+                }
+            }
+        } catch (e: Exception) {
+            throw MathFormattingException(MathFormattingException.FRACTION_PARSING, e)
+        }
+
+    @Throws(MathFormattingException::class)
+    operator fun compareTo(o: NumberLineComponent): Int {
+        val thisFraction = fraction
+        val thatFraction = o.fraction
+        return thisFraction.compareTo(thatFraction)
+    }
 }
