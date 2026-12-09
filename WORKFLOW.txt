@@ -52,6 +52,15 @@ Brailleblaster opening a nimas/dtbook book: rough workflow
   * ArchiveLoader - Uses BookToBBXConvert on input and makes a BBX/BBZArchive
   * BBX/BBZArchive - Manages access and saving to file
 
+    * A .bbz is a zip holding:
+      * bbx_location - one line naming the BBX in the zip (read by every release)
+      * document.bbx - the BBX (NIMAS zip imports keep <book>.xml.bbx)
+      * bbz-package.opf - OPF 3 package: the book's metadata (BookMetadata) and a
+        manifest of every file; rewritten on each save (BbzPackageIO)
+      * the book's images - relative sources at the same path next to the BBX,
+        others under images/ (BbzResources); copied in on import and on save
+      * document.brf / document.pef - optional, see BBZSaveOptions
+
 # BookToBBXConverter - Converts XML documents into BBX documents
 
   * ParserMap - Generates a BBX document from source document

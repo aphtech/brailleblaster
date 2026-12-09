@@ -20,6 +20,7 @@ import org.brailleblaster.bbx.legacy.LegacyBbxUpgrader
 import org.brailleblaster.bbx.legacy.LegacyFormat
 import org.brailleblaster.bbx.legacy.V2ToBBXConverter
 import org.brailleblaster.exceptions.BBNotifyException
+import org.brailleblaster.metadata.BookMetadata
 import org.brailleblaster.utd.BRFWriter
 import org.brailleblaster.utd.UTDTranslationEngine
 import org.brailleblaster.utd.internal.xml.XMLHandler
@@ -43,7 +44,12 @@ class BBZArchiver(
     override var path: Path,
     private var zipFS: FileSystem,
     private var bbxPath: Path,
-    override val bbxDocument: Document
+    override val bbxDocument: Document,
+    /**
+     * The book's metadata, saved in the package file. A BBZ saved by a release without package
+     * files gets new metadata here, which is written on the next save.
+     */
+    var metadata: BookMetadata = BbzPackageIO.read(zipFS)?.metadata ?: BookMetadata.create()
 ) : BaseArchiver(null, null), Archiver2 {
     enum class BBZSaveOptions : SaveOptions {
         IncludeBRF,
@@ -53,6 +59,14 @@ class BBZArchiver(
     init {
         isZipValid(zipFS)
     }
+
+    /** Zip paths of the images BrailleBlaster copied in; only these are removed when no longer used. */
+    private val storedImages: MutableSet<String> = BbzPackageIO.storedImages(BbzPackageIO.read(zipFS)).toMutableSet()
+
+    /** Images removed on save are kept here for this session, in case an undo needs them again. */
+    private var removedImages: Path? = null
+    private val removedImagesDir: Path
+        get() = removedImages ?: Files.createTempDirectory("bbz-removed-images-").also { removedImages = it }
 
     override fun resolveSibling(descendant: Path): Path {
         // Remap to Zip Path as Paths must be from same filesystem
@@ -77,6 +91,8 @@ class BBZArchiver(
         try {
             ZipHandles.close(path)
             zipFS = ZipHandles.open(path, false)
+            // The old path belongs to the closed file system; image lookups need one from the new one
+            bbxPath = zipFS.getPath(bbxPath.toString())
             isZipValid(zipFS)
         }
         catch (e: Exception) {
@@ -112,6 +128,17 @@ class BBZArchiver(
         try {
             log.debug("Saving to existing zip {}", bbxPath)
             val newBBXPath = destZipFS.getPath(relativeBBXPath)
+            // Images still outside the BBZ: next to the imported file, or next to this BBZ on disk
+            try {
+                storedImages += BbzResources.copyImagesIn(doc, destZipFS, newBBXPath, imageSearchDirs()).stored
+            } catch (e: Exception) {
+                log.error("Failed to copy images into {}", destZipPath, e)
+            }
+            try {
+                storedImages -= BbzResources.removeUnreferenced(doc, destZipFS, newBBXPath, storedImages, removedImagesDir).toSet()
+            } catch (e: Exception) {
+                log.error("Failed to remove unused images from {}", destZipPath, e)
+            }
             saveBBX(newBBXPath, doc)
 
             //write location file so bbz archiver can find this in the future
@@ -159,6 +186,13 @@ class BBZArchiver(
             } catch (e: IOException) {
                 throw RuntimeException("Failed to create and insert the BRF into the BBZ.", e)
             }
+        }
+        // Written last so the manifest lists everything saved above
+        try {
+            val manifest = BbzPackageIO.scanManifest(destZipFS, destZipFS.getPath(relativeBBXPath), storedImages)
+            BbzPackageIO.write(destZipFS, BbzPackage(metadata, manifest))
+        } catch (e: Exception) {
+            Notify.showException("Failed to save the book's metadata in ", e)
         }
         isZipValid(zipFS)
     }
@@ -226,6 +260,9 @@ class BBZArchiver(
         }
     }
 
+    private fun imageSearchDirs(): List<Path> =
+        listOfNotNull(removedImages, importedFrom?.toAbsolutePath()?.parent, path.toAbsolutePath().parent).distinct()
+
     private fun isZipValid(zip: FileSystem?) {
         check(zip!!.isOpen) { "zipFS at $path is not open: $zip" }
     }
@@ -234,6 +271,8 @@ class BBZArchiver(
 
     @Throws(IOException::class)
     override fun close() {
+        removedImages?.toFile()?.deleteRecursively()
+        removedImages = null
         ZipHandles.close(path)
     }
 
@@ -352,6 +391,14 @@ class BBZArchiver(
         fun createImportedBBZ(importedFrom: Path?, bbzPath: Path, bbxDocument: Document): BBZArchiver {
             val archiver = createNewBBZ(bbzPath, bbxDocument)
             archiver.importedFrom = importedFrom
+            // Store the book's images now so they show before the first save
+            importedFrom?.toAbsolutePath()?.parent?.let { dir ->
+                try {
+                    archiver.storedImages += BbzResources.copyImagesIn(bbxDocument, archiver.zipFS, archiver.bbxPath, listOf(dir)).stored
+                } catch (e: Exception) {
+                    log.error("Failed to copy the images of {} into the BBZ", importedFrom, e)
+                }
+            }
             return archiver
         }
 
