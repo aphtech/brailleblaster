@@ -304,6 +304,8 @@ class BBZArchiver(
                     locationFile,
                     bbxDocument
                 ).also { archiver ->
+                    // File > New opens a bundled template: each new book gets its own identifier
+                    if (LegacyImports.isBundledTemplate(file)) archiver.metadata = BookMetadata.create()
                     if (legacyVersion != null) {
                         val report = LegacyBbxUpgrader.upgrade(bbxDocument, legacyVersion)
                         LegacyImports.markConverted(archiver, file, report)
