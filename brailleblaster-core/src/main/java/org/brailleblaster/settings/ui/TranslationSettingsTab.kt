@@ -339,11 +339,11 @@ class TranslationSettingsTab internal constructor(folder: TabFolder?, private va
                 BBIni.programDataPath.resolve(Paths.get("utd", "legacy")).toFile().listFiles(fileFilter)?.map {
                     ("${it.name.removeSuffix(FILE_SUFFIX)} (Legacy)") to it
                 } ?: emptyList()
-            val filesToInsert = defaultFiles + userFiles + legacyFiles
-
-            //Add to clean map (user's configs named the same will overwrite the key of the built in config)
-            val results = linkedMapOf(*filesToInsert.toTypedArray())
-            return results
+            return buildMap {
+                putAll(defaultFiles)
+                putAll(userFiles)
+                putAll(legacyFiles)
+            }
         }
     }
 }

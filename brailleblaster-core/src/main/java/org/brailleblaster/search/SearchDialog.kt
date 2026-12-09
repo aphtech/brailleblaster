@@ -352,10 +352,10 @@ class SearchDialog(parent: Shell?, style: Int) : Dialog(parent, style),
      * search isn't narrowed by formatting the dialog doesn't show.
      */
     private fun showSavedFormatting() {
-        val find = sc.findStyleFormatting.map { (if (it.isNot) "Not " else "") + (getBanaStyles()[it.style] ?: it.style) } +
+        val find = sc.findStyleFormatting.map { (if (it.isNot) "Not " else "") + (getBanaStyles()[it.style]) } +
                 sc.findEmphasisFormatting.map { it.toString() } +
                 sc.findContainerFormatting.map { (if (it.isNot) "Not " else "") + it.name }
-        val replace = listOfNotNull(sc.replaceStyleFormatting).map { (getBanaStyles()[it.style] ?: it.style) } +
+        val replace = listOfNotNull(sc.replaceStyleFormatting).map { (getBanaStyles()[it.style]) } +
                 sc.replaceEmphasisFormatting.map { (if (it.isNot) "Remove " else "") + it.emphasis.longName } +
                 sc.replaceContainerFormatting.map { (if (it.isNot) "Remove " else "") + it.name }
         listOf(findList!! to find, replaceList!! to replace)
