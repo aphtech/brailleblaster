@@ -29,6 +29,7 @@ import org.slf4j.LoggerFactory
 import java.io.*
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.io.path.absolutePathString
@@ -48,14 +49,19 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
             else -> null
         }
 
-        // run pandoc
-        val (bbxFile, fileTabName) = pandocImport(file.toString(), fromFormat)
-        val newFilePath = FileSystems.getDefault().getPath(bbxFile)
+        // run pandoc, writing the book's images to a temporary folder
+        val mediaDir = Files.createTempDirectory("bb-pandoc-media-")
+        try {
+            val (bbxFile, fileTabName) = pandocImport(file.toString(), fromFormat, mediaDir)
+            val newFilePath = FileSystems.getDefault().getPath(bbxFile)
 
-        // attempt to load file
-        archiver = ArchiverFactory.load(newFilePath)
-        // set new file name to be set in window tab
-        archiver.newPath = Paths.get(fileTabName)
+            // attempt to load file; this copies the extracted images into the new BBZ
+            archiver = ArchiverFactory.load(newFilePath)
+            // set new file name to be set in window tab
+            archiver.newPath = Paths.get(fileTabName)
+        } finally {
+            mediaDir.toFile().deleteRecursively()
+        }
         // Set where the document was really imported from, not the temp bbx.
         archiver.importedFrom = file
         return archiver
@@ -73,7 +79,7 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
     )
 
     @Throws(Exception::class)
-    private fun pandocImport(filename: String, fromFormat: String?): Pair<String, String> {
+    private fun pandocImport(filename: String, fromFormat: String?, mediaDir: Path): Pair<String, String> {
         val wrkDir: File
         val outFilename: String
 
@@ -102,7 +108,9 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
             newFilename = bbFile.absolutePath
             val command = mutableListOf(
                 PANDOC_CMD,
-                "--from=$fromFormat"
+                "--from=$fromFormat",
+                // Images are written here and referenced by absolute path, then copied into the BBZ
+                "--extract-media=${mediaDir.toAbsolutePath()}"
             )
 
             val isDocx = fromFormat?.startsWith("docx") == true

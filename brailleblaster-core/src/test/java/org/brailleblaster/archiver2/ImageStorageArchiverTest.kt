@@ -72,6 +72,21 @@ class ImageStorageArchiverTest {
     }
 
     @Test
+    fun epubImportStoresItsImages() {
+        val epub = tempDir.resolve("picture.epub")
+        Files.copy(Path.of(javaClass.getResource("/org/brailleblaster/archiver2/picture.epub")!!.toURI()), epub)
+        val saved = tempDir.resolve("picture.bbz")
+        (ArchiverFactory.load(epub) as BBZArchiver).use { archiver ->
+            assertAllImagesResolve(archiver)
+            val source = BbzResources.sourceOf(BbzResources.imageElements(archiver.bbxDocument).single())!!
+            assertTrue(source.startsWith("images/"), source)
+            archiver.saveAs(saved, archiver.bbxDocument, engine, emptySet())
+        }
+        Files.delete(epub)
+        (ArchiverFactory.load(saved) as BBZArchiver).use { assertAllImagesResolve(it) }
+    }
+
+    @Test
     fun savingPicksUpImagesBesideTheBbz() {
         Files.createDirectories(tempDir.resolve("pics"))
         Files.writeString(tempDir.resolve("pics/a.png"), "A")
