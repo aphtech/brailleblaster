@@ -72,7 +72,7 @@ class ImageStorageArchiverTest {
     }
 
     @Test
-    fun epubImportStoresItsImages() {
+    fun epubImportStoresItsImagesAndMetadata() {
         val epub = tempDir.resolve("picture.epub")
         Files.copy(Path.of(javaClass.getResource("/org/brailleblaster/archiver2/picture.epub")!!.toURI()), epub)
         val saved = tempDir.resolve("picture.bbz")
@@ -80,6 +80,8 @@ class ImageStorageArchiverTest {
             assertAllImagesResolve(archiver)
             val source = BbzResources.sourceOf(BbzResources.imageElements(archiver.bbxDocument).single())!!
             assertTrue(source.startsWith("images/"), source)
+            assertEquals(archiver.metadata.title, "Picture Book")
+            assertEquals(archiver.metadata.source.isbn, "9780306406157")
             archiver.saveAs(saved, archiver.bbxDocument, engine, emptySet())
         }
         Files.delete(epub)

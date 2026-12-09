@@ -22,6 +22,7 @@ import org.brailleblaster.archiver2.OPFUtils.findOPFFilesInFolder
 import org.brailleblaster.archiver2.OPFUtils.getDCElementValueCaseInsensitive
 import org.brailleblaster.archiver2.OPFUtils.getManifestItems
 import org.brailleblaster.archiver2.ZipHandles.open
+import org.brailleblaster.metadata.MetadataImport
 import org.brailleblaster.utd.exceptions.NodeException
 import org.brailleblaster.utd.internal.xml.XMLHandler
 import org.slf4j.Logger
@@ -45,6 +46,7 @@ class NimasZipArchiverLoader : ArchiverFactory.FileLoader {
         val zipRoot = zipFS.getPath("/")
 
         var bookPath: Path? = null
+        var opfDocument: Document? = null
         val opfFiles = findOPFFilesInFolder(zipRoot)
         if (opfFiles.isNotEmpty()) {
             if (opfFiles.size > 1) {
@@ -54,15 +56,15 @@ class NimasZipArchiverLoader : ArchiverFactory.FileLoader {
             val opfFile = opfFiles.first()
             log.info("Detected nimas OPF file at {}", opfFile)
 
-            val opfDocument: Document? = try {
+            opfDocument = try {
                 XMLHandler().load(opfFile)
             } catch (e: Exception) {
                 log.error("Failed to open OPF file", e)
                 null
             }
 
-            if (opfDocument != null) {
-                val bookManifest: ManifestEntry = guessNimasLocation(opfDocument)
+            opfDocument?.let { opf ->
+                val bookManifest: ManifestEntry = guessNimasLocation(opf)
 
                 bookPath = opfFile.resolveSibling(bookManifest.href)
 
@@ -114,7 +116,10 @@ class NimasZipArchiverLoader : ArchiverFactory.FileLoader {
             zipFS,
             bookPath.resolveSibling(bookPath.fileName.toString() + ".bbx"),
             convertedDoc
-        )
+        ).also { archiver ->
+            // The OPF describes the book more fully than the DTBook head does
+            opfDocument?.let { archiver.metadata = archiver.metadata.merge(MetadataImport.fromOpf(it)) }
+        }
     }
 
     companion object {

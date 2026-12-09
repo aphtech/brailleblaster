@@ -32,6 +32,7 @@ import org.brailleblaster.tools.InsertBookmarkTool
 import org.brailleblaster.tools.InsertLinkTool
 import org.brailleblaster.tools.LineBreakTool
 import org.brailleblaster.tools.PageBreakTool
+import org.brailleblaster.metadata.ui.MetadataTool
 import org.brailleblaster.userHelp.AboutTool
 import org.brailleblaster.userHelp.GoToWebsiteTool
 import org.brailleblaster.userHelp.UserGuideTool
@@ -88,5 +89,7 @@ class CoreModulesFactory : ModuleFactory {
         add(InsertUnicode(manager.wpManager.shell))
         add(InsertLinkTool(manager))
         add(InsertBookmarkTool(manager))
+        // Last, so it is at the bottom of the Edit menu
+        add(MetadataTool)
     }
 }

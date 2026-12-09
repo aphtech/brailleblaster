@@ -19,6 +19,8 @@ import org.brailleblaster.bbx.BBX
 import org.brailleblaster.bbx.fixers2.ImportFixerCommon
 import org.brailleblaster.metadata.BookMetadata
 import org.brailleblaster.metadata.Creator
+import org.brailleblaster.metadata.MetadataField
+import org.brailleblaster.metadata.Provenance
 import org.brailleblaster.metadata.Title
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -55,15 +57,69 @@ class BbzPackageArchiverTest {
     @Test
     fun newBbzSavesAndReopensMetadata() = withTemp("pkg-new-") { file ->
         val metadata = BookMetadata.create(listOf("en")).copy(titles = listOf(Title("A Book")), creators = listOf(Creator("Ann Author")))
+            .withProvenance(MetadataField.TITLES, Provenance.USER)
         BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
             archiver.metadata = metadata
             archiver.save(file, archiver.bbxDocument, engine, emptySet())
         }
         val pkg = packageIn(file)
         assertNotNull(pkg)
-        assertEquals(pkg!!.metadata, metadata)
+        // The default language follows the translation table
+        val saved = metadata.copy(languages = listOf("en-Brai"))
+        assertEquals(pkg!!.metadata, saved)
         assertEquals(pkg.manifest.map { it.href to it.properties }, listOf("document.bbx" to "bbx"))
-        load(file).use { assertEquals(it.metadata, metadata) }
+        load(file).use { assertEquals(it.metadata, saved) }
+    }
+
+    @Test
+    fun aLanguageTheUserChoseIsKept() = withTemp("pkg-lang-") { file ->
+        val metadata = BookMetadata.create().copy(languages = listOf("fr-Brai"))
+            .withProvenance(MetadataField.LANGUAGES, Provenance.USER)
+        BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
+            archiver.metadata = metadata
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+        }
+        assertEquals(packageIn(file)!!.metadata.languages, listOf("fr-Brai"))
+    }
+
+    @Test
+    fun aBookWithoutMetadataGetsDefaultsThatFollowTheFileName() = withTemp("pkg-defaults-") { file ->
+        withTemp("pkg-renamed-") { dest ->
+            val source = Files.createTempFile("Chapter 5-", ".txt")
+            try {
+                Files.writeString(source, "Some text.")
+                BBZArchiver.createImportedBBZ(source, file, BBX.newDocument()).use { archiver ->
+                    assertEquals(archiver.metadata.title, source.fileName.toString().removeSuffix(".txt"))
+                    assertEquals(archiver.metadata.creators.map { it.name }, listOf("Unknown"))
+                    archiver.saveAs(dest, archiver.bbxDocument, engine, emptySet())
+                }
+                val saved = packageIn(dest)!!.metadata
+                assertEquals(saved.title, dest.fileName.toString().removeSuffix(".bbz"), "Save As renames a default title")
+                assertTrue(saved.validate().none { it.severity == org.brailleblaster.metadata.Severity.ERROR })
+            } finally {
+                Files.deleteIfExists(source)
+            }
+        }
+    }
+
+    @Test
+    fun unreadablePackageOpensWithDefaultsAndIsKeptOnSave() = withTemp("pkg-broken-") { file ->
+        BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { it.save(file, it.bbxDocument, engine, emptySet()) }
+        val broken = "<package>not closed"
+        FileSystems.newFileSystem(URI.create("jar:" + file.toUri()), emptyMap<String, Any>()).use {
+            Files.writeString(it.getPath("/bbz-package.opf"), broken)
+        }
+        load(file).use { archiver ->
+            assertNotNull(archiver.packageProblem, "the book still opens, with the problem noted")
+            assertTrue(archiver.metadata.validate().none { it.severity == org.brailleblaster.metadata.Severity.ERROR })
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+            assertEquals(archiver.packageProblem, null)
+        }
+        FileSystems.newFileSystem(URI.create("jar:" + file.toUri()), emptyMap<String, Any>()).use { zip ->
+            assertEquals(Files.readString(zip.getPath("/bbz-package.opf.invalid")), broken, "hand edits can be recovered")
+            assertTrue(BbzPackageIO.check(zip) is PackageCheck.Valid)
+            assertFalse(BbzPackageIO.read(zip)!!.manifest.any { it.href.endsWith(".invalid") })
+        }
     }
 
     @Test
@@ -125,14 +181,15 @@ class BbzPackageArchiverTest {
     @Test
     fun saveAsCarriesMetadataToTheNewFile() = withTemp("pkg-src-") { file ->
         withTemp("pkg-dest-") { dest ->
-            val metadata = BookMetadata.create().copy(titles = listOf(Title("Moved")))
+            val metadata = BookMetadata.create().copy(titles = listOf(Title("Moved")), creators = listOf(Creator("Ann Author")))
+                .withProvenance(MetadataField.TITLES, Provenance.USER)
             BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
                 archiver.metadata = metadata
                 archiver.save(file, archiver.bbxDocument, engine, emptySet())
                 archiver.saveAs(dest, archiver.bbxDocument, engine, emptySet())
                 assertEquals(archiver.path, dest)
             }
-            assertEquals(packageIn(dest)!!.metadata, metadata)
+            assertEquals(packageIn(dest)!!.metadata, metadata.copy(languages = listOf("en-Brai")))
             assertFalse(ZipHandles.has(dest))
             assertTrue(Files.exists(dest))
         }

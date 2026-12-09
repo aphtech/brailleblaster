@@ -98,6 +98,13 @@ class BookMetadataTest {
     }
 
     @Test
+    fun sourceIsMergedPartByPart() {
+        val current = base().copy(source = SourceInfo(isbn = "9780306406157", publisher = "Harper"))
+        val incoming = base().copy(source = SourceInfo(date = "1851"))
+        assertEquals(current.merge(incoming).source, SourceInfo(isbn = "9780306406157", publisher = "Harper", date = "1851"))
+    }
+
+    @Test
     fun mergeNeverOverwritesAStrongerSource() {
         val edited = base().copy(titles = listOf(Title("Typed by user"))).withProvenance(MetadataField.TITLES, Provenance.USER)
         val lookup = base().copy(titles = listOf(Title("From lookup")), creators = listOf(Creator("Looked Up")))
@@ -133,5 +140,48 @@ class BookMetadataTest {
         assertEquals(current.merge(incoming).extra, listOf(ExtraMeta("a11y:producer", "Kept"), ExtraMeta("dc:coverage", "Added")))
         assertTrue(ExtraMeta("dc:coverage", "x").isDublinCore)
         assertFalse(ExtraMeta("a11y:producer", "x").isDublinCore)
+    }
+
+    @Test
+    fun brailleLanguageComesFromTheFirstLanguageTable() {
+        assertEquals(BookMetadata.brailleLanguageOf("en-ueb-g2.ctb"), "en-Brai")
+        assertEquals(BookMetadata.brailleLanguageOf("us-table.dis,es-g1.ctb"), "es-Brai", "display tables are skipped")
+        assertEquals(BookMetadata.brailleLanguageOf("C:\\bb\\quotesTables\\UEB-quotes-double.cti, /x/UEB-bb-exceptions.ctb,en-ueb-g1.ctb"), "en-Brai")
+        assertEquals(BookMetadata.brailleLanguageOf("chr-us-g1.ctb"), "chr-Brai")
+        assertNull(BookMetadata.brailleLanguageOf("nemeth.ctb"))
+    }
+
+    @Test
+    fun defaultLanguageFollowsTheTableButNeverReplacesAChosenOne() {
+        val fresh = BookMetadata.create(emptyList(), clock, uuid)
+        assertEquals(fresh.withDefaultLanguage("en-ueb-g2.ctb").languages, listOf("en-Brai"))
+        assertEquals(fresh.withDefaultLanguage("en-ueb-g2.ctb").withDefaultLanguage("es-g2.ctb").languages, listOf("es-Brai"))
+        val chosen = fresh.copy(languages = listOf("fr-Brai")).withProvenance(MetadataField.LANGUAGES, Provenance.USER)
+        assertEquals(chosen.withDefaultLanguage("en-ueb-g2.ctb").languages, listOf("fr-Brai"))
+        assertEquals(fresh.withDefaultLanguage("nemeth.ctb"), fresh, "no language table, nothing changes")
+    }
+
+    @Test
+    fun defaultsGiveTitleFromFileNameAndUnknownCreator() {
+        val fresh = BookMetadata.create(emptyList(), clock, uuid)
+        val filled = fresh.withDefaults("Chapter 5")
+        assertEquals(filled.titles, listOf(Title("Chapter 5", titleType = "main")))
+        assertEquals(filled.creators, listOf(Creator("Unknown")))
+        assertEquals(filled.provenanceOf(MetadataField.TITLES), Provenance.DEFAULT)
+        assertTrue(filled.validate().none { it.severity == Severity.ERROR }, "a book with defaults is valid")
+        assertEquals(filled.withDefaults("Moby Dick").title, "Moby Dick", "a default title follows the file name")
+        assertEquals(filled.withDefaults(null).title, "Chapter 5")
+    }
+
+    @Test
+    fun defaultsNeverReplaceRealValues() {
+        val imported = BookMetadata.create(emptyList(), clock, uuid)
+            .merge(BookMetadata("", titles = listOf(Title("Real Title")), creators = listOf(Creator("Real Author")),
+                provenance = mapOf(MetadataField.TITLES to Provenance.IMPORTED, MetadataField.CREATORS to Provenance.IMPORTED)))
+        assertEquals(imported.withDefaults("file name"), imported)
+        val defaulted = BookMetadata.create(emptyList(), clock, uuid).withDefaults("file name")
+        val merged = defaulted.merge(imported)
+        assertEquals(merged.title, "Real Title", "an import replaces the default title")
+        assertEquals(merged.creators, listOf(Creator("Real Author")), "and the Unknown creator")
     }
 }

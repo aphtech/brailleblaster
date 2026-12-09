@@ -21,6 +21,7 @@ import org.brailleblaster.metadata.SourceInfo
 import org.brailleblaster.metadata.Title
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.net.URI
 import java.nio.file.FileSystem
@@ -89,5 +90,75 @@ class BbzPackageIOTest {
         val items = BbzPackageIO.scanManifest(zip, zip.getPath("/document.bbx"), setOf("/images/mine.png"))
         assertEquals(items.filter { it.properties == "bb-image" }.map { it.href }, listOf("images/mine.png"))
         assertEquals(BbzPackageIO.storedImages(BbzPackage(BookMetadata.create(), items)), setOf("/images/mine.png"))
+    }
+
+    private fun writeRaw(zip: FileSystem, text: String, charset: java.nio.charset.Charset = Charsets.UTF_8) =
+        Files.write(zip.getPath("/bbz-package.opf"), text.toByteArray(charset))
+
+    @Test
+    fun packageFileIsIndentedOneElementPerLine() = withZip { zip ->
+        BbzPackageIO.write(zip, BbzPackage(metadata, listOf(ManifestItem("item-1", "document.bbx", "application/xml"))))
+        val lines = Files.readAllLines(zip.getPath("/bbz-package.opf"))
+        assertTrue(lines.size > 8, "one element per line, not one long line: $lines")
+        assertTrue(lines.any { it.startsWith("    <dc:title") }, "metadata children are indented: $lines")
+        assertTrue(lines.any { it.trim() == "<dc:title id=\"title-1\">A Book</dc:title>" }, "text-only elements stay on one line: $lines")
+        assertTrue(BbzPackageIO.check(zip) is PackageCheck.Valid)
+    }
+
+    @Test
+    fun handEditedPackageIsRead() = withZip { zip ->
+        BbzPackageIO.write(zip, BbzPackage(metadata))
+        val edited = Files.readString(zip.getPath("/bbz-package.opf"))
+            .replace(">A Book</dc:title>", ">\n        An Edited Book\n      </dc:title>\n    <!-- changed by hand -->")
+        writeRaw(zip, edited)
+        assertEquals(BbzPackageIO.read(zip)!!.metadata.title, "An Edited Book")
+    }
+
+    @Test
+    fun declaredEncodingIsHonoured() = withZip { zip ->
+        BbzPackageIO.write(zip, BbzPackage(metadata.copy(titles = listOf(Title("Café")))))
+        val text = Files.readString(zip.getPath("/bbz-package.opf")).replace("encoding=\"UTF-8\"", "encoding=\"ISO-8859-1\"")
+        writeRaw(zip, text, Charsets.ISO_8859_1)
+        assertEquals(BbzPackageIO.read(zip)!!.metadata.title, "Café")
+    }
+
+    @Test
+    fun malformedPackageIsInvalidWithItsLine() = withZip { zip ->
+        BbzPackageIO.write(zip, BbzPackage(metadata))
+        writeRaw(zip, Files.readString(zip.getPath("/bbz-package.opf")).replace("</dc:title>", "</dc:titel>"))
+        val result = BbzPackageIO.check(zip)
+        assertTrue(result is PackageCheck.Invalid, "$result")
+        assertTrue((result as PackageCheck.Invalid).problem.contains("line "), result.problem)
+        assertNull(BbzPackageIO.read(zip))
+    }
+
+    @Test
+    fun wrongRootOrNoMetadataIsInvalid() = withZip { zip ->
+        writeRaw(zip, "<package/>")
+        assertTrue((BbzPackageIO.check(zip) as PackageCheck.Invalid).problem.contains("not an OPF <package>"))
+        writeRaw(zip, """<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><manifest/></package>""")
+        assertTrue((BbzPackageIO.check(zip) as PackageCheck.Invalid).problem.contains("no <metadata>"))
+    }
+
+    @Test
+    fun missingPackageIsMissing() = withZip { zip ->
+        assertEquals(BbzPackageIO.check(zip), PackageCheck.Missing)
+    }
+
+    @Test
+    fun linesFitAnEditorAndLongValuesSurviveWrapping() = withZip { zip ->
+        val long = metadata.copy(
+            titles = listOf(Title("A Rather Long Title for a Book About Whales, Ships and the People Who Sailed Them")),
+            description = List(40) { "word$it" }.joinToString(" "),
+        )
+        BbzPackageIO.write(zip, BbzPackage(long, listOf(ManifestItem("item-1", "document.bbx", "application/vnd.brailleblaster.bbx+xml", "bbx"))))
+        val lines = Files.readAllLines(zip.getPath("/bbz-package.opf"))
+        // XOM wraps text at spaces; only tags with long unbreakable parts (namespace URIs, the
+        // urn:uuid, media types) may run past the width
+        val tooLong = lines.filter { it.length > BbzPackageIO.LINE_WIDTH }
+        assertTrue(tooLong.none { it.contains("word") || it.contains("Whales") }, "only markup runs long: $tooLong")
+        assertTrue(lines.none { it.contains("word39") && it.contains("word0 ") }, "the description is wrapped")
+        assertTrue(lines.filter { it.contains("word") }.all { it.length <= BbzPackageIO.LINE_WIDTH })
+        assertEquals(BbzPackageIO.read(zip)!!.metadata, long, "wrapping does not change any value")
     }
 }

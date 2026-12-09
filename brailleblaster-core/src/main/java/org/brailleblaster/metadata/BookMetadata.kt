@@ -115,6 +115,34 @@ data class BookMetadata(
         return merged.copy(extra = extra + incoming.extra.filterNot { it.property in knownProperties })
     }
 
+    /**
+     * Sets [languages] from [translationTables] (UTD's comma-separated main table list) unless the
+     * languages came from an import, a lookup or the user. A default is recomputed each time, so it
+     * follows a change of translation table.
+     */
+    fun withDefaultLanguage(translationTables: String): BookMetadata {
+        if (provenanceOf(MetadataField.LANGUAGES) != Provenance.DEFAULT) return this
+        val language = brailleLanguageOf(translationTables) ?: return this
+        return copy(languages = listOf(language))
+    }
+
+    /**
+     * Fills the fields a valid book needs but no source gave:
+     * - the title becomes [defaultTitle] (normally the file name) while the title is still a default,
+     *   so it follows the file name until an import, a lookup or the user sets one;
+     * - an empty creator list becomes [UNKNOWN_CREATOR].
+     *
+     * Both stay marked as defaults, so anything better replaces them. A null [defaultTitle] leaves
+     * the title alone.
+     */
+    fun withDefaults(defaultTitle: String?): BookMetadata {
+        val titled = defaultTitle?.trim()
+            ?.takeIf { it.isNotEmpty() && provenanceOf(MetadataField.TITLES) == Provenance.DEFAULT }
+            ?.let { copy(titles = listOf(Title(it, titleType = "main"))) }
+            ?: this
+        return if (titled.creators.isEmpty()) titled.copy(creators = listOf(Creator(UNKNOWN_CREATOR))) else titled
+    }
+
     /** Problems with the general fields. Format-specific checks belong to the exporter. */
     fun validate(): List<MetadataProblem> = buildList {
         if (identifier.isBlank()) add(MetadataProblem("identifier", Severity.ERROR, "The book has no identifier."))
@@ -135,6 +163,27 @@ data class BookMetadata(
 
         fun newIdentifier(uuid: UUID = UUID.randomUUID()): String = "urn:uuid:$uuid"
 
+        /** Title of a new book that has not been saved yet. */
+        const val UNTITLED = "Untitled"
+
+        /** Creator of a book whose author is not known. */
+        const val UNKNOWN_CREATOR = "Unknown"
+
+        /** Case-sensitive: liblouis tables are lowercase, BrailleBlaster's own (`UEB-quotes-double.cti`) are not. */
+        private val TABLE_LANGUAGE = Regex("""^([a-z]{2,3})(?:[-_.]|$)""")
+
+        /**
+         * The braille language tag (BCP 47, Braille script) for a UTD table list such as
+         * `"/abs/UEB-quotes-double.cti,en-ueb-g2.ctb"`: the first table whose file name starts with
+         * a lowercase language code gives `en-Brai`. Null when no table names a language.
+         */
+        fun brailleLanguageOf(translationTables: String): String? = translationTables.split(',')
+            .map { it.trim().substringAfterLast('/').substringAfterLast('\\') }
+            // Display tables (us-table.dis) map dots to characters and say nothing about the language
+            .filterNot { it.endsWith(".dis") }
+            .firstNotNullOfOrNull { TABLE_LANGUAGE.find(it)?.groupValues?.get(1) }
+            ?.let { "${it.lowercase()}-Brai" }
+
         /** Metadata for a new book: a fresh identifier, today's date and the given languages. */
         fun create(
             languages: List<String> = emptyList(),
@@ -154,7 +203,14 @@ data class BookMetadata(
             MetadataField.LANGUAGES to Accessor({ it.languages.isEmpty() }) { t, s -> t.copy(languages = s.languages) },
             MetadataField.DATE to Accessor({ it.date.isNullOrBlank() }) { t, s -> t.copy(date = s.date) },
             MetadataField.DATE_COPYRIGHTED to Accessor({ it.dateCopyrighted.isNullOrBlank() }) { t, s -> t.copy(dateCopyrighted = s.dateCopyrighted) },
-            MetadataField.SOURCE to Accessor({ it.source.isEmpty }) { t, s -> t.copy(source = s.source) },
+            // Part by part, so a source that only knows the date keeps the ISBN and publisher already known
+            MetadataField.SOURCE to Accessor({ it.source.isEmpty }) { t, s ->
+                t.copy(source = SourceInfo(
+                    isbn = s.source.isbn.takeUnless { it.isNullOrBlank() } ?: t.source.isbn,
+                    publisher = s.source.publisher.takeUnless { it.isNullOrBlank() } ?: t.source.publisher,
+                    date = s.source.date.takeUnless { it.isNullOrBlank() } ?: t.source.date,
+                ))
+            },
             MetadataField.PUBLISHER to Accessor({ it.publisher.isNullOrBlank() }) { t, s -> t.copy(publisher = s.publisher) },
             MetadataField.RIGHTS to Accessor({ it.rights.isNullOrBlank() }) { t, s -> t.copy(rights = s.rights) },
             MetadataField.SUBJECTS to Accessor({ it.subjects.isEmpty() }) { t, s -> t.copy(subjects = s.subjects) },
