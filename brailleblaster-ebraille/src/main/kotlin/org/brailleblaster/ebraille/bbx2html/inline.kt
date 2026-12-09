@@ -27,6 +27,7 @@ import org.brailleblaster.utils.xom.childNodes
 internal fun Element.processContent(): Collection<org.jsoup.nodes.Node> = when {
     UTDElements.BRL.isA(this) || isTableBrl(this) -> processBrl()
     BBX.SPAN.PAGE_NUM.isA(this) -> listOf(this.processPageNum())
+    BBX.SPAN.IMAGE.isA(this) -> listOfNotNull(imageElement()) + childNodes.flatMap { it.processContent() }
     BBX.INLINE.LINK.isA(this) -> processLink()
     BBX.INLINE.MATHML.isA(this) -> listOf(this.processMathML())
     BBX.INLINE.EMPHASIS.isA(this) -> listOf(this.processEmphasis())

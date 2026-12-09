@@ -25,6 +25,7 @@ internal fun Element.processBlock(): Collection<org.jsoup.nodes.Element> = when 
     BBX.BLOCK.STYLE -> processStyle()
     BBX.BLOCK.LIST_ITEM -> processParagraph(tag = "li")
     BBX.BLOCK.PAGE_NUM -> listOf(processPageNum())
+    BBX.BLOCK.IMAGE_PLACEHOLDER -> listOfNotNull(placeholderImageElement()) + processParagraph()
     BBX.BLOCK.DEFAULT -> processParagraph()
     else -> processParagraph()
 }
