@@ -192,6 +192,7 @@ class BBZArchiver(
         }
         // Written last so the manifest lists everything saved above
         try {
+            metadata = metadata.withDefaultLanguage(engine.brailleSettings.mainTranslationTable)
             val manifest = BbzPackageIO.scanManifest(destZipFS, destZipFS.getPath(relativeBBXPath), storedImages)
             BbzPackageIO.write(destZipFS, BbzPackage(metadata, manifest))
         } catch (e: Exception) {

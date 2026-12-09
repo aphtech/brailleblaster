@@ -61,9 +61,22 @@ class BbzPackageArchiverTest {
         }
         val pkg = packageIn(file)
         assertNotNull(pkg)
-        assertEquals(pkg!!.metadata, metadata)
+        // The default language follows the translation table
+        val saved = metadata.copy(languages = listOf("en-Brai"))
+        assertEquals(pkg!!.metadata, saved)
         assertEquals(pkg.manifest.map { it.href to it.properties }, listOf("document.bbx" to "bbx"))
-        load(file).use { assertEquals(it.metadata, metadata) }
+        load(file).use { assertEquals(it.metadata, saved) }
+    }
+
+    @Test
+    fun aLanguageTheUserChoseIsKept() = withTemp("pkg-lang-") { file ->
+        val metadata = BookMetadata.create().copy(languages = listOf("fr-Brai"))
+            .withProvenance(org.brailleblaster.metadata.MetadataField.LANGUAGES, org.brailleblaster.metadata.Provenance.USER)
+        BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
+            archiver.metadata = metadata
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+        }
+        assertEquals(packageIn(file)!!.metadata.languages, listOf("fr-Brai"))
     }
 
     @Test
@@ -132,7 +145,7 @@ class BbzPackageArchiverTest {
                 archiver.saveAs(dest, archiver.bbxDocument, engine, emptySet())
                 assertEquals(archiver.path, dest)
             }
-            assertEquals(packageIn(dest)!!.metadata, metadata)
+            assertEquals(packageIn(dest)!!.metadata, metadata.copy(languages = listOf("en-Brai")))
             assertFalse(ZipHandles.has(dest))
             assertTrue(Files.exists(dest))
         }

@@ -141,4 +141,23 @@ class BookMetadataTest {
         assertTrue(ExtraMeta("dc:coverage", "x").isDublinCore)
         assertFalse(ExtraMeta("a11y:producer", "x").isDublinCore)
     }
+
+    @Test
+    fun brailleLanguageComesFromTheFirstLanguageTable() {
+        assertEquals(BookMetadata.brailleLanguageOf("en-ueb-g2.ctb"), "en-Brai")
+        assertEquals(BookMetadata.brailleLanguageOf("us-table.dis,es-g1.ctb"), "es-Brai", "display tables are skipped")
+        assertEquals(BookMetadata.brailleLanguageOf("C:\\bb\\quotesTables\\UEB-quotes-double.cti, /x/UEB-bb-exceptions.ctb,en-ueb-g1.ctb"), "en-Brai")
+        assertEquals(BookMetadata.brailleLanguageOf("chr-us-g1.ctb"), "chr-Brai")
+        assertNull(BookMetadata.brailleLanguageOf("nemeth.ctb"))
+    }
+
+    @Test
+    fun defaultLanguageFollowsTheTableButNeverReplacesAChosenOne() {
+        val fresh = BookMetadata.create(emptyList(), clock, uuid)
+        assertEquals(fresh.withDefaultLanguage("en-ueb-g2.ctb").languages, listOf("en-Brai"))
+        assertEquals(fresh.withDefaultLanguage("en-ueb-g2.ctb").withDefaultLanguage("es-g2.ctb").languages, listOf("es-Brai"))
+        val chosen = fresh.copy(languages = listOf("fr-Brai")).withProvenance(MetadataField.LANGUAGES, Provenance.USER)
+        assertEquals(chosen.withDefaultLanguage("en-ueb-g2.ctb").languages, listOf("fr-Brai"))
+        assertEquals(fresh.withDefaultLanguage("nemeth.ctb"), fresh, "no language table, nothing changes")
+    }
 }

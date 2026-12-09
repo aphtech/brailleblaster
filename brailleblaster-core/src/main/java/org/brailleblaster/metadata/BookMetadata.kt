@@ -115,6 +115,17 @@ data class BookMetadata(
         return merged.copy(extra = extra + incoming.extra.filterNot { it.property in knownProperties })
     }
 
+    /**
+     * Sets [languages] from [translationTables] (UTD's comma-separated main table list) unless the
+     * languages came from an import, a lookup or the user. A default is recomputed each time, so it
+     * follows a change of translation table.
+     */
+    fun withDefaultLanguage(translationTables: String): BookMetadata {
+        if (provenanceOf(MetadataField.LANGUAGES) != Provenance.DEFAULT) return this
+        val language = brailleLanguageOf(translationTables) ?: return this
+        return copy(languages = listOf(language))
+    }
+
     /** Problems with the general fields. Format-specific checks belong to the exporter. */
     fun validate(): List<MetadataProblem> = buildList {
         if (identifier.isBlank()) add(MetadataProblem("identifier", Severity.ERROR, "The book has no identifier."))
@@ -134,6 +145,21 @@ data class BookMetadata(
         fun isW3cDate(value: String): Boolean = W3C_DATE.matches(value.trim())
 
         fun newIdentifier(uuid: UUID = UUID.randomUUID()): String = "urn:uuid:$uuid"
+
+        /** Case-sensitive: liblouis tables are lowercase, BrailleBlaster's own (`UEB-quotes-double.cti`) are not. */
+        private val TABLE_LANGUAGE = Regex("""^([a-z]{2,3})(?:[-_.]|$)""")
+
+        /**
+         * The braille language tag (BCP 47, Braille script) for a UTD table list such as
+         * `"/abs/UEB-quotes-double.cti,en-ueb-g2.ctb"`: the first table whose file name starts with
+         * a lowercase language code gives `en-Brai`. Null when no table names a language.
+         */
+        fun brailleLanguageOf(translationTables: String): String? = translationTables.split(',')
+            .map { it.trim().substringAfterLast('/').substringAfterLast('\\') }
+            // Display tables (us-table.dis) map dots to characters and say nothing about the language
+            .filterNot { it.endsWith(".dis") }
+            .firstNotNullOfOrNull { TABLE_LANGUAGE.find(it)?.groupValues?.get(1) }
+            ?.let { "${it.lowercase()}-Brai" }
 
         /** Metadata for a new book: a fresh identifier, today's date and the given languages. */
         fun create(
