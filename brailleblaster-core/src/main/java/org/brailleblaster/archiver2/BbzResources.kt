@@ -1,0 +1,142 @@
+/*
+ * Copyright (C) 2026 American Printing House for the Blind
+ *
+ * This program is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation, version 3.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.brailleblaster.archiver2
+
+import nu.xom.Document
+import nu.xom.Element
+import org.brailleblaster.bbx.BBX
+import org.brailleblaster.utd.internal.xml.FastXPath
+import org.slf4j.LoggerFactory
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.nio.file.FileSystem
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.security.MessageDigest
+
+/** What [BbzResources.copyImagesIn] did. [missing] lists sources that could not be found anywhere. */
+data class ImageCopyReport(val copied: List<String>, val rewritten: Map<String, String>, val missing: List<String>)
+
+/**
+ * Keeps the images a BBX refers to inside its BBZ.
+ *
+ * - A relative source without `..` (`images/U04/p2.jpg`) is copied to the same path next to the BBX
+ *   in the zip, so the BBX does not change and older releases still find the image.
+ * - Any other source (an absolute path, a `file:` URL, a path with `..`) is copied under
+ *   [IMAGES_DIR] and the image's source is rewritten to the new relative path.
+ * - Web and `data:` URLs are left alone.
+ */
+object BbzResources {
+    private val log = LoggerFactory.getLogger(BbzResources::class.java)
+
+    const val IMAGES_DIR = "/images"
+
+    /** Every image element in [doc] that has a source. */
+    fun imageElements(doc: Document): List<Element> = FastXPath.descendant(doc).filterIsInstance<Element>()
+        .filter { (BBX.SPAN.IMAGE.isA(it) || BBX.CONTAINER.IMAGE.isA(it)) && sourceOf(it) != null }
+        .toList()
+
+    fun sourceOf(element: Element): String? = BBX.SPAN.IMAGE.ATTRIB_SOURCE.getAttribute(element)?.value?.takeIf { it.isNotBlank() }
+
+    /**
+     * Copies into [zipFS] every image of [doc] that is not already there. Relative sources are
+     * looked up in [searchDirs], in order; the directories may be on any file system.
+     */
+    fun copyImagesIn(doc: Document, zipFS: FileSystem, bbxPath: Path, searchDirs: List<Path>): ImageCopyReport {
+        val bbxDir = bbxPath.toAbsolutePath().parent ?: zipFS.getPath("/")
+        val copied = mutableListOf<String>()
+        val rewritten = mutableMapOf<String, String>()
+        val missing = mutableListOf<String>()
+        // Images already under IMAGES_DIR, by content, filled the first time an image goes there
+        val byHash by lazy { existingImagesByHash(zipFS) }
+
+        imageElements(doc).groupBy { sourceOf(it)!! }.forEach { (source, elements) ->
+            if (isRemote(source)) return@forEach
+            val inPlace = inPlaceTarget(source, bbxDir)
+            if (inPlace != null && Files.exists(inPlace)) return@forEach
+
+            val file = locate(source, searchDirs)
+            if (file == null) {
+                missing += source
+                return@forEach
+            }
+            val target = inPlace ?: imagesTarget(file, zipFS, byHash)
+            if (!Files.exists(target)) {
+                target.parent?.let { Files.createDirectories(it) }
+                Files.copy(file, target)
+                copied += source
+            }
+            if (inPlace == null) {
+                byHash.putIfAbsent(sha256(target), target)
+                val href = bbxDir.relativize(target).joinToString("/")
+                elements.forEach { BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(it, href) }
+                rewritten[source] = href
+            }
+        }
+        if (missing.isNotEmpty()) log.warn("Images not found, not stored in the BBZ: {}", missing)
+        return ImageCopyReport(copied, rewritten, missing)
+    }
+
+    private fun isRemote(source: String) =
+        Regex("^(https?|ftp|data):", RegexOption.IGNORE_CASE).containsMatchIn(source)
+
+    /** Where a safe relative source lives in the zip, or null when it must go under [IMAGES_DIR]. */
+    private fun inPlaceTarget(source: String, bbxDir: Path): Path? {
+        if (source.startsWith("/") || source.startsWith("\\") || source.contains(':')) return null
+        val parts = source.split('/', '\\')
+        if (parts.any { it == ".." }) return null
+        return parts.filter { it.isNotEmpty() && it != "." }.fold(bbxDir) { dir, part -> dir.resolve(part) }
+    }
+
+    private fun locate(source: String, searchDirs: List<Path>): Path? {
+        val decoded = runCatching { URLDecoder.decode(source, StandardCharsets.UTF_8) }.getOrDefault(source)
+        val absolute = listOf(source, decoded).firstNotNullOfOrNull { candidate ->
+            runCatching {
+                if (candidate.startsWith("file:", ignoreCase = true)) Paths.get(URI(candidate))
+                else Paths.get(candidate).takeIf { it.isAbsolute }
+            }.getOrNull()
+        }
+        if (absolute != null) return absolute.takeIf { Files.isRegularFile(it) }
+        return searchDirs.asSequence()
+            .flatMap { dir -> listOf(source, decoded).asSequence().map { runCatching { dir.resolve(it) }.getOrNull() } }
+            .filterNotNull()
+            .firstOrNull { Files.isRegularFile(it) }
+    }
+
+    /** A free path under [IMAGES_DIR] for [file], or the existing copy of the same image. */
+    private fun imagesTarget(file: Path, zipFS: FileSystem, byHash: Map<String, Path>): Path {
+        byHash[sha256(file)]?.let { return it }
+        val dir = zipFS.getPath(IMAGES_DIR)
+        val name = file.fileName.toString().replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val base = name.substringBeforeLast('.')
+        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        return generateSequence(1) { it + 1 }
+            .map { n -> dir.resolve(if (n == 1) name else "$base-$n$ext") }
+            .first { !Files.exists(it) }
+    }
+
+    private fun existingImagesByHash(zipFS: FileSystem): MutableMap<String, Path> {
+        val dir = zipFS.getPath(IMAGES_DIR)
+        if (!Files.isDirectory(dir)) return mutableMapOf()
+        return Files.list(dir).use { files -> files.filter { Files.isRegularFile(it) }.toList() }
+            .associateByTo(mutableMapOf()) { sha256(it) }
+    }
+
+    private fun sha256(file: Path): String =
+        MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)).joinToString("") { "%02x".format(it) }
+}
