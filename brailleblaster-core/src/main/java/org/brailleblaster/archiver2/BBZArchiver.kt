@@ -120,6 +120,12 @@ class BBZArchiver(
         try {
             log.debug("Saving to existing zip {}", bbxPath)
             val newBBXPath = destZipFS.getPath(relativeBBXPath)
+            // Images still outside the BBZ: next to the imported file, or next to this BBZ on disk
+            try {
+                BbzResources.copyImagesIn(doc, destZipFS, newBBXPath, imageSearchDirs())
+            } catch (e: Exception) {
+                log.error("Failed to copy images into {}", destZipPath, e)
+            }
             saveBBX(newBBXPath, doc)
 
             //write location file so bbz archiver can find this in the future
@@ -240,6 +246,9 @@ class BBZArchiver(
             throw RuntimeException("Unable to save to $destZipPath", e)
         }
     }
+
+    private fun imageSearchDirs(): List<Path> =
+        listOfNotNull(importedFrom?.toAbsolutePath()?.parent, path.toAbsolutePath().parent).distinct()
 
     private fun isZipValid(zip: FileSystem?) {
         check(zip!!.isOpen) { "zipFS at $path is not open: $zip" }
@@ -367,6 +376,14 @@ class BBZArchiver(
         fun createImportedBBZ(importedFrom: Path?, bbzPath: Path, bbxDocument: Document): BBZArchiver {
             val archiver = createNewBBZ(bbzPath, bbxDocument)
             archiver.importedFrom = importedFrom
+            // Store the book's images now so they show before the first save
+            importedFrom?.toAbsolutePath()?.parent?.let { dir ->
+                try {
+                    BbzResources.copyImagesIn(bbxDocument, archiver.zipFS, archiver.bbxPath, listOf(dir))
+                } catch (e: Exception) {
+                    log.error("Failed to copy the images of {} into the BBZ", importedFrom, e)
+                }
+            }
             return archiver
         }
 
