@@ -103,6 +103,26 @@ class BbzPackageArchiverTest {
     }
 
     @Test
+    fun unreadablePackageOpensWithDefaultsAndIsKeptOnSave() = withTemp("pkg-broken-") { file ->
+        BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { it.save(file, it.bbxDocument, engine, emptySet()) }
+        val broken = "<package>not closed"
+        FileSystems.newFileSystem(URI.create("jar:" + file.toUri()), emptyMap<String, Any>()).use {
+            Files.writeString(it.getPath("/bbz-package.opf"), broken)
+        }
+        load(file).use { archiver ->
+            assertNotNull(archiver.packageProblem, "the book still opens, with the problem noted")
+            assertTrue(archiver.metadata.validate().none { it.severity == org.brailleblaster.metadata.Severity.ERROR })
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+            assertEquals(archiver.packageProblem, null)
+        }
+        FileSystems.newFileSystem(URI.create("jar:" + file.toUri()), emptyMap<String, Any>()).use { zip ->
+            assertEquals(Files.readString(zip.getPath("/bbz-package.opf.invalid")), broken, "hand edits can be recovered")
+            assertTrue(BbzPackageIO.check(zip) is PackageCheck.Valid)
+            assertFalse(BbzPackageIO.read(zip)!!.manifest.any { it.href.endsWith(".invalid") })
+        }
+    }
+
+    @Test
     fun manifestListsBrfAndPefWhenSaved() = withTemp("pkg-brf-") { file ->
         BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
             archiver.save(file, archiver.bbxDocument, engine,

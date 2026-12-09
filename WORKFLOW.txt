@@ -56,7 +56,10 @@ Brailleblaster opening a nimas/dtbook book: rough workflow
       * bbx_location - one line naming the BBX in the zip (read by every release)
       * document.bbx - the BBX (NIMAS zip imports keep <book>.xml.bbx)
       * bbz-package.opf - OPF 3 package: the book's metadata (BookMetadata) and a
-        manifest of every file; rewritten on each save (BbzPackageIO)
+        manifest of every file; rewritten, indented, on each save (BbzPackageIO).
+        It may be edited by hand: on open it is checked (BbzPackageIO.check); an
+        unreadable one is reported (BbzPackageNotice), defaults are used, and the
+        next save keeps it as bbz-package.opf.invalid
       * the book's images - relative sources at the same path next to the BBX,
         others under images/ (BbzResources); copied in on import and on save
       * document.brf / document.pef - optional, see BBZSaveOptions

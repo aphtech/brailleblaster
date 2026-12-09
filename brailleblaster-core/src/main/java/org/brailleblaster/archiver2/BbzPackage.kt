@@ -46,6 +46,15 @@ data class BbzPackage(val metadata: BookMetadata, val manifest: List<ManifestIte
     }
 }
 
+/** What [BbzPackageIO.check] found in a BBZ. */
+sealed interface PackageCheck {
+    /** The BBZ was saved by a release without package files. */
+    data object Missing : PackageCheck
+    data class Valid(val pkg: BbzPackage) : PackageCheck
+    /** The file is there but cannot be used; [problem] says why, with the line and column when known. */
+    data class Invalid(val problem: String) : PackageCheck
+}
+
 object BbzPackageIO {
     /** Named so it cannot be mistaken for, or clash with, an OPF that came with an imported book. */
     const val PACKAGE_FILE = "/bbz-package.opf"
@@ -54,7 +63,10 @@ object BbzPackageIO {
     const val STORED_IMAGE_PROPERTY = "bb-image"
     private const val VERSION_ATTRIBUTE = "bb:packageVersion"
 
-    private val SKIPPED = setOf(PACKAGE_FILE, BBZArchiver.LOCATION_FILE)
+    /** Where an unreadable package file is kept when the BBZ is saved, so hand edits are not lost. */
+    const val INVALID_PACKAGE_FILE = "$PACKAGE_FILE.invalid"
+
+    private val SKIPPED = setOf(PACKAGE_FILE, INVALID_PACKAGE_FILE, BBZArchiver.LOCATION_FILE)
 
     private val MEDIA_TYPES = mapOf(
         "bbx" to "application/vnd.brailleblaster.bbx+xml",
@@ -108,16 +120,68 @@ object BbzPackageIO {
         return BbzPackage(metadata, manifest)
     }
 
-    /** The package in [zipFS], or null when the BBZ was saved by a release without package files. */
-    fun read(zipFS: FileSystem): BbzPackage? = zipFS.getPath(PACKAGE_FILE)
-        .takeIf { Files.exists(it) }
-        ?.let { fromDocument(XMLHandler().load(it, "")) }
+    /** The package in [zipFS], or null when there is none or it cannot be read (see [check]). */
+    fun read(zipFS: FileSystem): BbzPackage? = (check(zipFS) as? PackageCheck.Valid)?.pkg
 
+    /**
+     * Reads and checks the package file in [zipFS]. The file may have been edited by hand, so it
+     * must be well-formed XML with an OPF `<package>` root and a `<metadata>` element.
+     */
+    fun check(zipFS: FileSystem): PackageCheck {
+        val file = zipFS.getPath(PACKAGE_FILE)
+        if (!Files.exists(file)) return PackageCheck.Missing
+        return try {
+            check(Files.readAllBytes(file))
+        } catch (e: java.io.IOException) {
+            PackageCheck.Invalid("The file could not be read: ${e.message}")
+        }
+    }
+
+    /** Checks the bytes of a package file; see [check]. */
+    fun check(bytes: ByteArray): PackageCheck {
+        val doc = try {
+            // From the bytes, so the parser honours the encoding an outside editor declared
+            nu.xom.Builder().build(bytes.inputStream())
+        } catch (e: Exception) {
+            return PackageCheck.Invalid(describe(e))
+        }
+        val root = doc.rootElement
+        if (root.localName != "package" || root.namespaceURI != OPF_NS) {
+            return PackageCheck.Invalid("The root element is <${root.qualifiedName}>, not an OPF <package> in the namespace $OPF_NS.")
+        }
+        if (root.getFirstChildElement("metadata", OPF_NS) == null) {
+            return PackageCheck.Invalid("The <package> element has no <metadata> element.")
+        }
+        return try {
+            PackageCheck.Valid(fromDocument(doc))
+        } catch (e: Exception) {
+            PackageCheck.Invalid("The metadata could not be read: ${e.message}")
+        }
+    }
+
+    /** The parser's message, with its line and column, from the exception XMLHandler wraps it in. */
+    private fun describe(e: Exception): String {
+        val parsing = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<nu.xom.ParsingException>().firstOrNull()
+        return when {
+            parsing == null -> "It is not well-formed XML: ${e.message}"
+            parsing.lineNumber > 0 ->
+                "It is not well-formed XML (line ${parsing.lineNumber}, column ${parsing.columnNumber}): ${parsing.message?.substringBefore(" at line ")}"
+            else -> "It is not well-formed XML: ${parsing.message}"
+        }
+    }
+
+    /**
+     * Writes [pkg] as an indented OPF file, one element per line, so it is easy to read and edit by
+     * hand. The output is checked before it replaces the file in the zip.
+     */
     fun write(zipFS: FileSystem, pkg: BbzPackage) {
-        Files.newOutputStream(
-            zipFS.getPath(PACKAGE_FILE),
+        val bytes = java.io.ByteArrayOutputStream().also { XMLHandler.Formatted().save(toDocument(pkg), it) }.toByteArray()
+        val written = check(bytes)
+        kotlin.check(written is PackageCheck.Valid) { "BrailleBlaster made a package file it cannot read: ${(written as PackageCheck.Invalid).problem}" }
+        Files.write(
+            zipFS.getPath(PACKAGE_FILE), bytes,
             StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING
-        ).use { XMLHandler().save(toDocument(pkg), it) }
+        )
     }
 
     /** Zip paths (`/images/a.png`) of the files [pkg] marks as copied in by BrailleBlaster. */

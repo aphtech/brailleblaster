@@ -68,6 +68,7 @@ import org.brailleblaster.utd.properties.UTDElements;
 import org.brailleblaster.utd.utils.TableUtils;
 import org.brailleblaster.utd.utils.UTDHelper;
 import org.brailleblaster.util.*;
+import org.brailleblaster.util.ui.BbzPackageNotice;
 import org.brailleblaster.util.ui.LegacyImportNotice;
 import org.brailleblaster.utils.swt.EasySWT;
 import org.brailleblaster.wordprocessor.BBStatusBar;
@@ -344,6 +345,7 @@ public class Manager extends Controller {
         lineUpViews();
         // Only shows anything for files converted from an older BrailleBlaster release
         LegacyImportNotice.showIfConverted(getWpManager().getShell(), archiver2);
+        BbzPackageNotice.showIfUnreadable(getWpManager().getShell(), archiver2);
     }
 
     private void initializeDocumentTab() {

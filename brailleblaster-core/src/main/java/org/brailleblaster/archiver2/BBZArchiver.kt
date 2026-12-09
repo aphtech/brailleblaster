@@ -65,6 +65,20 @@ class BBZArchiver(
         isZipValid(zipFS)
     }
 
+    /**
+     * Why the package file could not be used, when it was there but unreadable (for example after a
+     * hand edit). The book then opens with default metadata; on the next save the unreadable file
+     * is kept as [BbzPackageIO.INVALID_PACKAGE_FILE]. Null when the file was fine or missing.
+     */
+    var packageProblem: String? = (BbzPackageIO.check(zipFS) as? PackageCheck.Invalid)?.problem
+        private set
+
+    init {
+        packageProblem?.let { log.warn("Unreadable {} in {}: {}", BbzPackageIO.PACKAGE_FILE, path, it) }
+        metadata.validate().filter { it.severity == org.brailleblaster.metadata.Severity.ERROR }
+            .forEach { log.warn("Book properties of {}: {}", path, it.message) }
+    }
+
     /** Zip paths of the images BrailleBlaster copied in; only these are removed when no longer used. */
     private val storedImages: MutableSet<String> = BbzPackageIO.storedImages(BbzPackageIO.read(zipFS)).toMutableSet()
 
@@ -194,6 +208,7 @@ class BBZArchiver(
         }
         // Written last so the manifest lists everything saved above
         try {
+            keepUnreadablePackage(destZipFS)
             metadata = metadata.withDefaultLanguage(engine.brailleSettings.mainTranslationTable)
                 .withDefaults(defaultTitleFor(destZipPath))
             val manifest = BbzPackageIO.scanManifest(destZipFS, destZipFS.getPath(relativeBBXPath), storedImages)
@@ -265,6 +280,17 @@ class BBZArchiver(
         } catch (e: Exception) {
             throw RuntimeException("Unable to save to $destZipPath", e)
         }
+    }
+
+    /** Copies an unreadable package file aside before it is replaced, so hand edits can be recovered. */
+    private fun keepUnreadablePackage(destZipFS: FileSystem) {
+        if (packageProblem == null) return
+        val current = destZipFS.getPath(BbzPackageIO.PACKAGE_FILE)
+        if (Files.exists(current)) {
+            Files.copy(current, destZipFS.getPath(BbzPackageIO.INVALID_PACKAGE_FILE), StandardCopyOption.REPLACE_EXISTING)
+            log.info("Kept the unreadable package file as {}", BbzPackageIO.INVALID_PACKAGE_FILE)
+        }
+        packageProblem = null
     }
 
     private fun imageSearchDirs(): List<Path> =
