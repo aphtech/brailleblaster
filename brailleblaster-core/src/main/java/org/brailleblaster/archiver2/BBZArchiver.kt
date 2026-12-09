@@ -83,6 +83,8 @@ class BBZArchiver(
         try {
             ZipHandles.close(path)
             zipFS = ZipHandles.open(path, false)
+            // The old path belongs to the closed file system; image lookups need one from the new one
+            bbxPath = zipFS.getPath(bbxPath.toString())
             isZipValid(zipFS)
         }
         catch (e: Exception) {
