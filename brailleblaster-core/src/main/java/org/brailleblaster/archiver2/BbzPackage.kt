@@ -50,6 +50,8 @@ object BbzPackageIO {
     /** Named so it cannot be mistaken for, or clash with, an OPF that came with an imported book. */
     const val PACKAGE_FILE = "/bbz-package.opf"
     const val BBX_PROPERTY = "bbx"
+    /** Marks an image BrailleBlaster copied in, which it may remove once the book no longer uses it. */
+    const val STORED_IMAGE_PROPERTY = "bb-image"
     private const val VERSION_ATTRIBUTE = "bb:packageVersion"
 
     private val SKIPPED = setOf(PACKAGE_FILE, BBZArchiver.LOCATION_FILE)
@@ -118,8 +120,17 @@ object BbzPackageIO {
         ).use { XMLHandler().save(toDocument(pkg), it) }
     }
 
-    /** Lists every file in [zipFS] except the package file and `bbx_location`, marking the BBX. */
-    fun scanManifest(zipFS: FileSystem, bbxPath: Path): List<ManifestItem> {
+    /** Zip paths (`/images/a.png`) of the files [pkg] marks as copied in by BrailleBlaster. */
+    fun storedImages(pkg: BbzPackage?): Set<String> = pkg?.manifest.orEmpty()
+        .filter { it.properties?.split(' ')?.contains(STORED_IMAGE_PROPERTY) == true }
+        .map { "/" + it.href }
+        .toSet()
+
+    /**
+     * Lists every file in [zipFS] except the package file and `bbx_location`, marking the BBX and
+     * the images in [storedImages] (zip paths of files BrailleBlaster copied in).
+     */
+    fun scanManifest(zipFS: FileSystem, bbxPath: Path, storedImages: Set<String> = emptySet()): List<ManifestItem> {
         val bbx = bbxPath.toAbsolutePath().normalize().toString()
         return Files.walk(zipFS.getPath("/")).use { paths ->
             paths.filter { it.isRegularFile() }
@@ -132,7 +143,11 @@ object BbzPackageIO {
                 id = "item-${i + 1}",
                 href = path.toString().removePrefix("/"),
                 mediaType = mediaTypeOf(path),
-                properties = BBX_PROPERTY.takeIf { path.toString() == bbx },
+                properties = when (path.toString()) {
+                    bbx -> BBX_PROPERTY
+                    in storedImages -> STORED_IMAGE_PROPERTY
+                    else -> null
+                },
             )
         }
     }

@@ -79,4 +79,15 @@ class BbzPackageIOTest {
         assertEquals(items.filter { it.properties == "bbx" }.map { it.href }, listOf("document.bbx"))
         assertEquals(items.map { it.id }.toSet().size, items.size, "ids are unique")
     }
+
+    @Test
+    fun storedImagesAreMarkedAndReadBack() = withZip { zip ->
+        listOf("/document.bbx", "/images/mine.png", "/images/publisher.png").forEach { name ->
+            zip.getPath(name).parent?.let { Files.createDirectories(it) }
+            Files.writeString(zip.getPath(name), "x")
+        }
+        val items = BbzPackageIO.scanManifest(zip, zip.getPath("/document.bbx"), setOf("/images/mine.png"))
+        assertEquals(items.filter { it.properties == "bb-image" }.map { it.href }, listOf("images/mine.png"))
+        assertEquals(BbzPackageIO.storedImages(BbzPackage(BookMetadata.create(), items)), setOf("/images/mine.png"))
+    }
 }

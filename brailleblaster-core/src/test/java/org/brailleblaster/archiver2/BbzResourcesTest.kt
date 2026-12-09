@@ -147,6 +147,59 @@ class BbzResourcesTest {
     }
 
     @Test
+    fun storedListsTheFilesCopiedIn() {
+        file("images/rel.png", "R")
+        val (doc, _) = docWith(file("abs.png", "A").toString(), "images/rel.png")
+        val report = BbzResources.copyImagesIn(doc, zip, bbx, listOf(tempDir))
+        assertEquals(report.stored.sorted(), listOf("/images/abs.png", "/images/rel.png"))
+    }
+
+    @Test
+    fun unreferencedImagesCopiedInAreRemovedAndKept() {
+        val (doc, images) = docWith(file("a.png", "A").toString(), file("b.png", "B").toString())
+        val stored = BbzResources.copyImagesIn(doc, zip, bbx, emptyList()).stored.toSet()
+        images[1].detach()
+        val keep = tempDir.resolve("kept")
+        val removed = BbzResources.removeUnreferenced(doc, zip, bbx, stored, keep)
+        assertEquals(removed, listOf("/images/b.png"))
+        assertEquals(zipFiles(), listOf("/images/a.png"))
+        assertEquals(Files.readString(keep.resolve("images/b.png")), "B", "kept so an undo can bring it back")
+
+        // Undo puts the reference back; the next save finds the kept copy
+        doc.rootElement.appendChild(images[1])
+        BbzResources.copyImagesIn(doc, zip, bbx, listOf(keep))
+        assertEquals(zipFiles(), listOf("/images/a.png", "/images/b.png"))
+    }
+
+    @Test
+    fun imagesNotCopiedInByBrailleBlasterAreNeverRemoved() {
+        Files.createDirectories(zip.getPath("/images"))
+        Files.writeString(zip.getPath("/images/publisher.jpg"), "P")
+        val (doc, _) = docWith()
+        assertEquals(BbzResources.removeUnreferenced(doc, zip, bbx, emptySet(), tempDir.resolve("kept")), emptyList<String>())
+        assertEquals(zipFiles(), listOf("/images/publisher.jpg"))
+    }
+
+    @Test
+    fun emptyFoldersAreRemovedWithTheirLastImage() {
+        file("images/sub/a.png", "A")
+        val (doc, images) = docWith("images/sub/a.png")
+        val stored = BbzResources.copyImagesIn(doc, zip, bbx, listOf(tempDir)).stored.toSet()
+        images[0].detach()
+        BbzResources.removeUnreferenced(doc, zip, bbx, stored, tempDir.resolve("kept"))
+        assertTrue(!Files.exists(zip.getPath("/images")))
+    }
+
+    @Test
+    fun parentRelativeReferencesCount() {
+        val (doc, _) = docWith(file("a.png", "A").toString())
+        val inFolder = zip.getPath("/book/doc.bbx")
+        val stored = BbzResources.copyImagesIn(doc, zip, inFolder, emptyList()).stored.toSet()
+        assertEquals(BbzResources.referencedZipPaths(doc, inFolder), setOf("/images/a.png"))
+        assertEquals(BbzResources.removeUnreferenced(doc, zip, inFolder, stored, tempDir.resolve("kept")), emptyList<String>())
+    }
+
+    @Test
     fun bbxInAFolder() {
         val a = file("a.png", "A")
         file("rel/b.png", "B")

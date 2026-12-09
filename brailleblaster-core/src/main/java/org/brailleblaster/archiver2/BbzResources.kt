@@ -30,8 +30,16 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.security.MessageDigest
 
-/** What [BbzResources.copyImagesIn] did. [missing] lists sources that could not be found anywhere. */
-data class ImageCopyReport(val copied: List<String>, val rewritten: Map<String, String>, val missing: List<String>)
+/**
+ * What [BbzResources.copyImagesIn] did. [missing] lists sources that could not be found anywhere;
+ * [stored] lists the zip paths (`/images/a.png`) of the files it copied in.
+ */
+data class ImageCopyReport(
+    val copied: List<String>,
+    val rewritten: Map<String, String>,
+    val missing: List<String>,
+    val stored: List<String> = emptyList(),
+)
 
 /**
  * Keeps the images a BBX refers to inside its BBZ.
@@ -98,6 +106,7 @@ object BbzResources {
         val copied = mutableListOf<String>()
         val rewritten = mutableMapOf<String, String>()
         val missing = mutableListOf<String>()
+        val stored = mutableListOf<String>()
         // Images already under IMAGES_DIR, by content, filled the first time an image goes there
         val byHash by lazy { existingImagesByHash(zipFS) }
 
@@ -116,6 +125,7 @@ object BbzResources {
                 target.parent?.let { Files.createDirectories(it) }
                 Files.copy(file, target)
                 copied += source
+                stored += target.toAbsolutePath().normalize().toString()
             }
             if (inPlace == null) {
                 byHash.putIfAbsent(sha256(target), target)
@@ -125,7 +135,54 @@ object BbzResources {
             }
         }
         if (missing.isNotEmpty()) log.warn("Images not found, not stored in the BBZ: {}", missing)
-        return ImageCopyReport(copied, rewritten, missing)
+        return ImageCopyReport(copied, rewritten, missing, stored)
+    }
+
+    /** Zip paths (`/images/a.png`) of every image [doc] refers to inside the zip. */
+    fun referencedZipPaths(doc: Document, bbxPath: Path): Set<String> {
+        val bbxDir = bbxPath.toAbsolutePath().parent ?: bbxPath.fileSystem.getPath("/")
+        return references(doc).mapNotNull { zipPathOf(it.source, bbxDir) }.toSet()
+    }
+
+    /**
+     * Removes from [zipFS] the files of [storedByBB] that [doc] no longer refers to. Only files that
+     * BrailleBlaster copied in are candidates, so images that came with a NIMAS zip are never removed.
+     * Each removed file is moved into [keepDir], at its path relative to the BBX, so an undo that
+     * brings the reference back finds it again on the next save. Returns the removed zip paths.
+     */
+    fun removeUnreferenced(doc: Document, zipFS: FileSystem, bbxPath: Path, storedByBB: Set<String>, keepDir: Path): List<String> {
+        val referenced = referencedZipPaths(doc, bbxPath)
+        val bbxDir = bbxPath.toAbsolutePath().parent ?: zipFS.getPath("/")
+        return (storedByBB - referenced)
+            .map { zipFS.getPath(it) }
+            .filter { Files.isRegularFile(it) }
+            .onEach { file ->
+                val kept = bbxDir.relativize(file).fold(keepDir) { dir, part -> dir.resolve(part.toString()) }
+                runCatching {
+                    kept.parent?.let { Files.createDirectories(it) }
+                    Files.copy(file, kept, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }.onFailure { log.warn("Could not keep a copy of {} before removing it", file, it) }
+                Files.delete(file)
+                deleteEmptyParents(file.parent)
+            }
+            .map { it.toString() }
+            .also { if (it.isNotEmpty()) log.info("Removed images the book no longer uses: {}", it) }
+    }
+
+    private tailrec fun deleteEmptyParents(dir: Path?) {
+        if (dir == null || dir.parent == null) return
+        val empty = Files.list(dir).use { it.findFirst().isEmpty }
+        if (!empty) return
+        Files.delete(dir)
+        deleteEmptyParents(dir.parent)
+    }
+
+    /** Where a relative [source] lives in the zip, or null when it is remote, absolute or outside the zip. */
+    private fun zipPathOf(source: String, bbxDir: Path): String? {
+        if (isRemote(source) || source.startsWith("/") || source.startsWith("\\") || source.contains(':')) return null
+        val resolved = source.split('/', '\\').filter { it.isNotEmpty() && it != "." }
+            .fold(bbxDir) { dir, part -> dir.resolve(part) }.normalize()
+        return resolved.toString().takeUnless { it.startsWith("/..") || it == ".." }
     }
 
     private fun isRemote(source: String) =

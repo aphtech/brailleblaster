@@ -93,6 +93,36 @@ class BbzPackageArchiverTest {
     }
 
     @Test
+    fun imagesTheBookStopsUsingAreRemovedOnSave() = withTemp("pkg-img-") { file ->
+        val dir = Files.createTempDirectory("pkg-img-src-")
+        try {
+            val pics = listOf("a.png", "b.png").map { name -> dir.resolve(name).also { Files.writeString(it, name) } }
+            val doc = BBX.newDocument()
+            val images = pics.map { pic ->
+                BBX.SPAN.IMAGE.create().also {
+                    BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(it, pic.toString())
+                    doc.rootElement.appendChild(it)
+                }
+            }
+            BBZArchiver.createNewBBZ(file, doc).use { archiver ->
+                archiver.save(file, doc, engine, emptySet())
+            }
+            assertEquals(packageIn(file)!!.manifest.filter { it.properties == "bb-image" }.map { it.href },
+                listOf("images/a.png", "images/b.png"))
+            // Reopened, the package says which images BrailleBlaster stored
+            load(file).use { archiver ->
+                val image = BbzResources.imageElements(archiver.bbxDocument).single { BbzResources.sourceOf(it) == "images/b.png" }
+                image.detach()
+                archiver.save(file, archiver.bbxDocument, engine, emptySet())
+            }
+            assertEquals(packageIn(file)!!.manifest.map { it.href }, listOf("document.bbx", "images/a.png"))
+            assertEquals(images.map { BbzResources.sourceOf(it) }, listOf("images/a.png", "images/b.png"), "sources were rewritten on save")
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun saveAsCarriesMetadataToTheNewFile() = withTemp("pkg-src-") { file ->
         withTemp("pkg-dest-") { dest ->
             val metadata = BookMetadata.create().copy(titles = listOf(Title("Moved")))
