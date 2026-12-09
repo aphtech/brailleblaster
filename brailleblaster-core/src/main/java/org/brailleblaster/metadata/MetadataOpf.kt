@@ -31,6 +31,7 @@ object MetadataOpf {
     const val UNIQUE_IDENTIFIER_ID = "bookid"
     const val SOURCE_ID = "src"
     const val PROVENANCE_PROPERTY = "bb:provenance"
+    private val WHITE_SPACE = Regex("""\s+""")
 
     /** OPF `prefix` declaration for the properties this writer uses that OPF does not predefine. */
     const val PREFIXES = "bb: http://brailleblaster.org/ns/package#"
@@ -102,12 +103,12 @@ object MetadataOpf {
 
         private fun refinement(id: String?, property: String): String? =
             id?.let { metas.firstOrNull { m -> m.getAttributeValue("refines") == "#$id" && m.getAttributeValue("property") == property } }
-                ?.also { used += it }?.value?.trim()
+                ?.also { used += it }?.let { clean(it.value) }
 
         private fun topMeta(property: String): Element? =
             metas.firstOrNull { it.getAttributeValue("property") == property && it.getAttributeValue("refines") == null }
 
-        private fun take(e: Element): String = e.value.trim().also { used += e }
+        private fun take(e: Element): String = clean(e.value).also { used += e }
 
         private fun mapId(e: Element, newId: String) {
             e.getAttributeValue("id")?.let { idMap[it] = newId }
@@ -127,7 +128,7 @@ object MetadataOpf {
                 val id = e.getAttributeValue("id")
                 Creator(take(e), refinement(id, "role"), refinement(id, "file-as"))
             }
-            val source = dcAll("source").firstOrNull { it.value.trim().let { v -> v.isEmpty() || v.startsWith(ISBN_URN, ignoreCase = true) } }
+            val source = dcAll("source").firstOrNull { clean(it.value).let { v -> v.isEmpty() || v.startsWith(ISBN_URN, ignoreCase = true) } }
                 ?.let { e ->
                     mapId(e, SOURCE_ID)
                     val id = e.getAttributeValue("id")
@@ -160,10 +161,10 @@ object MetadataOpf {
             .filter { it !in used }
             .mapNotNull { e ->
                 when {
-                    e.namespaceURI == DC_NS -> ExtraMeta("dc:${e.localName.lowercase()}", e.value.trim(), id = e.getAttributeValue("id"))
+                    e.namespaceURI == DC_NS -> ExtraMeta("dc:${e.localName.lowercase()}", clean(e.value), id = e.getAttributeValue("id"))
                     e in metas -> ExtraMeta(
                         property = e.getAttributeValue("property"),
-                        value = e.value.trim(),
+                        value = clean(e.value),
                         refines = e.getAttributeValue("refines")?.removePrefix("#")?.let { idMap[it] ?: it },
                         id = e.getAttributeValue("id"),
                         scheme = e.getAttributeValue("scheme"),
@@ -171,6 +172,12 @@ object MetadataOpf {
                     else -> null
                 }
             }
+
+        /**
+         * A value with its white space collapsed: a package file wraps long values onto several
+         * lines, and editors re-indent them, so line breaks and indentation are not part of a value.
+         */
+        private fun clean(value: String): String = value.trim().replace(WHITE_SPACE, " ")
 
         private fun parseProvenance(value: String): Map<MetadataField, Provenance> = value.split(' ')
             .mapNotNull { pair ->

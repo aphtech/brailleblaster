@@ -144,4 +144,21 @@ class BbzPackageIOTest {
     fun missingPackageIsMissing() = withZip { zip ->
         assertEquals(BbzPackageIO.check(zip), PackageCheck.Missing)
     }
+
+    @Test
+    fun linesFitAnEditorAndLongValuesSurviveWrapping() = withZip { zip ->
+        val long = metadata.copy(
+            titles = listOf(Title("A Rather Long Title for a Book About Whales, Ships and the People Who Sailed Them")),
+            description = List(40) { "word$it" }.joinToString(" "),
+        )
+        BbzPackageIO.write(zip, BbzPackage(long, listOf(ManifestItem("item-1", "document.bbx", "application/vnd.brailleblaster.bbx+xml", "bbx"))))
+        val lines = Files.readAllLines(zip.getPath("/bbz-package.opf"))
+        // XOM wraps text at spaces; only tags with long unbreakable parts (namespace URIs, the
+        // urn:uuid, media types) may run past the width
+        val tooLong = lines.filter { it.length > BbzPackageIO.LINE_WIDTH }
+        assertTrue(tooLong.none { it.contains("word") || it.contains("Whales") }, "only markup runs long: $tooLong")
+        assertTrue(lines.none { it.contains("word39") && it.contains("word0 ") }, "the description is wrapped")
+        assertTrue(lines.filter { it.contains("word") }.all { it.length <= BbzPackageIO.LINE_WIDTH })
+        assertEquals(BbzPackageIO.read(zip)!!.metadata, long, "wrapping does not change any value")
+    }
 }

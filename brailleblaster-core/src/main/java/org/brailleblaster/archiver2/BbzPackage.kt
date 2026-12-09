@@ -59,6 +59,8 @@ object BbzPackageIO {
     /** Named so it cannot be mistaken for, or clash with, an OPF that came with an imported book. */
     const val PACKAGE_FILE = "/bbz-package.opf"
     const val BBX_PROPERTY = "bbx"
+    /** Line width of the package file, so it reads well in any text editor. */
+    const val LINE_WIDTH = 78
     /** Marks an image BrailleBlaster copied in, which it may remove once the book no longer uses it. */
     const val STORED_IMAGE_PROPERTY = "bb-image"
     private const val VERSION_ATTRIBUTE = "bb:packageVersion"
@@ -171,11 +173,18 @@ object BbzPackageIO {
     }
 
     /**
-     * Writes [pkg] as an indented OPF file, one element per line, so it is easy to read and edit by
-     * hand. The output is checked before it replaces the file in the zip.
+     * Writes [pkg] as an indented OPF file wrapped at [LINE_WIDTH] characters, so it is easy to read
+     * and edit by hand. The output is checked before it replaces the file in the zip.
      */
     fun write(zipFS: FileSystem, pkg: BbzPackage) {
-        val bytes = java.io.ByteArrayOutputStream().also { XMLHandler.Formatted().save(toDocument(pkg), it) }.toByteArray()
+        val bytes = java.io.ByteArrayOutputStream().also { out ->
+            nu.xom.Serializer(out, "UTF-8").apply {
+                indent = 2
+                // XOM wraps at white space, so long values span lines; MetadataOpf collapses it on read
+                maxLength = LINE_WIDTH
+                lineSeparator = "\n"
+            }.write(toDocument(pkg))
+        }.toByteArray()
         val written = check(bytes)
         kotlin.check(written is PackageCheck.Valid) { "BrailleBlaster made a package file it cannot read: ${(written as PackageCheck.Invalid).problem}" }
         Files.write(
