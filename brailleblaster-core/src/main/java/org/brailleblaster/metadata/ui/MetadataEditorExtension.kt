@@ -20,14 +20,14 @@ import org.eclipse.swt.widgets.Composite
 import java.util.ServiceLoader
 
 /**
- * Adds a section of its own to the Book Properties dialog, for values a feature module keeps in
+ * Adds a section of its own to the Metadata dialog, for values a feature module keeps in
  * [BookMetadata.extra] (for example eBraille's producer and braille system). Found with
  * [ServiceLoader]: register an implementation in
- * `META-INF/services/org.brailleblaster.metadata.ui.BookPropertiesExtension`.
+ * `META-INF/services/org.brailleblaster.metadata.ui.MetadataEditorExtension`.
  *
  * Without any extension the dialog shows only the general book fields.
  */
-interface BookPropertiesExtension {
+interface MetadataEditorExtension {
     /** The section's heading, for example "eBraille". */
     val title: String
 
@@ -46,7 +46,7 @@ interface BookPropertiesExtension {
     }
 
     companion object {
-        fun all(): List<BookPropertiesExtension> =
-            ServiceLoader.load(BookPropertiesExtension::class.java).toList()
+        fun all(): List<MetadataEditorExtension> =
+            ServiceLoader.load(MetadataEditorExtension::class.java).toList()
     }
 }

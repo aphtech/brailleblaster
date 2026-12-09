@@ -37,17 +37,17 @@ import org.eclipse.swt.widgets.Text
 import org.eclipse.swt.widgets.List as SwtList
 
 /**
- * Settings > Book Properties: edits a copy of the book's [BookMetadata]. [onOk] gets the edited
+ * Edit > Metadata: edits a copy of the book's [BookMetadata]. [onOk] gets the edited
  * metadata, and is called only when something changed.
  */
-class BookPropertiesDialog(
+class MetadataDialog(
     parent: Shell,
     private val original: BookMetadata,
-    private val extensions: List<BookPropertiesExtension> = BookPropertiesExtension.all(),
+    private val extensions: List<MetadataEditorExtension> = MetadataEditorExtension.all(),
     private val onOk: (BookMetadata) -> Unit,
 ) {
     private val shell = Shell(parent, SWT.DIALOG_TRIM or SWT.APPLICATION_MODAL or SWT.RESIZE)
-    private val start = BookPropertiesForm.from(original)
+    private val start = MetadataForm.from(original)
 
     private lateinit var titles: ListEditor
     private lateinit var creators: ListEditor
@@ -62,45 +62,45 @@ class BookPropertiesDialog(
     private lateinit var subjects: ListEditor
     private lateinit var description: Text
     private lateinit var problems: Text
-    private val sections = mutableListOf<BookPropertiesExtension.Section>()
+    private val sections = mutableListOf<MetadataEditorExtension.Section>()
 
     init {
-        shell.text = localeHandler["BookProperties.title"]
+        shell.text = localeHandler["Metadata.title"]
         shell.layout = GridLayout(1, false)
 
         val tabs = TabFolder(shell, SWT.NONE).apply { layoutData = GridData(SWT.FILL, SWT.FILL, true, true) }
-        tab(tabs, localeHandler["BookProperties.tab.book"]) { page ->
-            titles = ListEditor(page, localeHandler["BookProperties.titles"], start.titles)
-            creators = ListEditor(page, localeHandler["BookProperties.creators"], start.creators)
-            languages = ListEditor(page, localeHandler["BookProperties.languages"], start.languages)
-            date = field(page, localeHandler["BookProperties.date"], start.date)
-            dateCopyrighted = field(page, localeHandler["BookProperties.dateCopyrighted"], start.dateCopyrighted)
-            field(page, localeHandler["BookProperties.identifier"], original.identifier, SWT.READ_ONLY)
+        tab(tabs, localeHandler["Metadata.tab.book"]) { page ->
+            titles = ListEditor(page, localeHandler["Metadata.titles"], start.titles)
+            creators = ListEditor(page, localeHandler["Metadata.creators"], start.creators)
+            languages = ListEditor(page, localeHandler["Metadata.languages"], start.languages)
+            date = field(page, localeHandler["Metadata.date"], start.date)
+            dateCopyrighted = field(page, localeHandler["Metadata.dateCopyrighted"], start.dateCopyrighted)
+            field(page, localeHandler["Metadata.identifier"], original.identifier, SWT.READ_ONLY)
         }
-        tab(tabs, localeHandler["BookProperties.tab.source"]) { page ->
-            isbn = field(page, localeHandler["BookProperties.isbn"], start.isbn)
-            sourcePublisher = field(page, localeHandler["BookProperties.sourcePublisher"], start.sourcePublisher)
-            sourceDate = field(page, localeHandler["BookProperties.sourceDate"], start.sourceDate)
+        tab(tabs, localeHandler["Metadata.tab.source"]) { page ->
+            isbn = field(page, localeHandler["Metadata.isbn"], start.isbn)
+            sourcePublisher = field(page, localeHandler["Metadata.sourcePublisher"], start.sourcePublisher)
+            sourceDate = field(page, localeHandler["Metadata.sourceDate"], start.sourceDate)
         }
-        tab(tabs, localeHandler["BookProperties.tab.other"]) { page ->
-            publisher = field(page, localeHandler["BookProperties.publisher"], start.publisher)
-            rights = field(page, localeHandler["BookProperties.rights"], start.rights)
-            subjects = ListEditor(page, localeHandler["BookProperties.subjects"], start.subjects)
-            description = field(page, localeHandler["BookProperties.description"], start.description, SWT.MULTI or SWT.WRAP or SWT.V_SCROLL)
+        tab(tabs, localeHandler["Metadata.tab.other"]) { page ->
+            publisher = field(page, localeHandler["Metadata.publisher"], start.publisher)
+            rights = field(page, localeHandler["Metadata.rights"], start.rights)
+            subjects = ListEditor(page, localeHandler["Metadata.subjects"], start.subjects)
+            description = field(page, localeHandler["Metadata.description"], start.description, SWT.MULTI or SWT.WRAP or SWT.V_SCROLL)
                 .apply { (layoutData as GridData).heightHint = 80 }
         }
         extensions.forEach { ext -> tab(tabs, ext.title) { page -> sections += ext.createSection(page, original) } }
 
-        Label(shell, SWT.NONE).text = localeHandler["BookProperties.problems"]
-        problems = field(shell, localeHandler["BookProperties.problems"], "", SWT.READ_ONLY or SWT.MULTI or SWT.WRAP or SWT.V_SCROLL)
+        Label(shell, SWT.NONE).text = localeHandler["Metadata.problems"]
+        problems = field(shell, localeHandler["Metadata.problems"], "", SWT.READ_ONLY or SWT.MULTI or SWT.WRAP or SWT.V_SCROLL)
             .apply { (layoutData as GridData).heightHint = 60 }
 
         Composite(shell, SWT.NONE).apply {
             layout = RowLayout().apply { center = true }
             layoutData = GridData(SWT.END, SWT.CENTER, false, false)
-            val ok = Button(this, SWT.PUSH).apply { text = localeHandler["BookProperties.ok"] }
+            val ok = Button(this, SWT.PUSH).apply { text = localeHandler["Metadata.ok"] }
             Button(this, SWT.PUSH).apply {
-                text = localeHandler["BookProperties.cancel"]
+                text = localeHandler["Metadata.cancel"]
                 addSelectionListener(EasySWT.makeSelectedListener { shell.close() })
             }
             ok.addSelectionListener(EasySWT.makeSelectedListener { onOkPressed() })
@@ -116,7 +116,7 @@ class BookPropertiesDialog(
         shell.open()
     }
 
-    private fun form() = BookPropertiesForm(
+    private fun form() = MetadataForm(
         titles = titles.values,
         creators = creators.values,
         languages = languages.values,
@@ -133,8 +133,8 @@ class BookPropertiesDialog(
 
     private fun updateProblems() {
         problems.text = form().problems(original).joinToString("\n") { p ->
-            (if (p.severity == Severity.ERROR) "" else localeHandler["BookProperties.warningPrefix"] + " ") + p.message
-        }.ifEmpty { localeHandler["BookProperties.noProblems"] }
+            (if (p.severity == Severity.ERROR) "" else localeHandler["Metadata.warningPrefix"] + " ") + p.message
+        }.ifEmpty { localeHandler["Metadata.noProblems"] }
     }
 
     private fun onOkPressed() {
@@ -142,8 +142,8 @@ class BookPropertiesDialog(
         val invalid = form.invalidValues().map { it.message } + sections.flatMap { it.invalidValues() }
         if (invalid.isNotEmpty()) {
             MessageBox(shell, SWT.ICON_WARNING or SWT.OK).apply {
-                text = localeHandler["BookProperties.title"]
-                message = localeHandler["BookProperties.cannotSave"] + "\n\n" + invalid.joinToString("\n")
+                text = localeHandler["Metadata.title"]
+                message = localeHandler["Metadata.cannotSave"] + "\n\n" + invalid.joinToString("\n")
             }.open()
             return
         }
@@ -205,32 +205,32 @@ class BookPropertiesDialog(
             }
             entry = Text(box, SWT.BORDER or SWT.SINGLE).apply {
                 layoutData = GridData(SWT.FILL, SWT.CENTER, true, false)
-                accessibleName(this, localeHandler["BookProperties.newValue"].format(label))
+                accessibleName(this, localeHandler["Metadata.newValue"].format(label))
             }
             list.addSelectionListener(EasySWT.makeSelectedListener {
                 list.selectionIndex.takeIf { it >= 0 }?.let { entry.text = list.getItem(it) }
             })
-            button(buttons, localeHandler["BookProperties.add"], label) {
+            button(buttons, localeHandler["Metadata.add"], label) {
                 entry.text.trim().takeIf { it.isNotEmpty() }?.let {
                     list.add(it)
                     list.select(list.itemCount - 1)
                     entry.text = ""
                 }
             }
-            button(buttons, localeHandler["BookProperties.replace"], label) {
+            button(buttons, localeHandler["Metadata.replace"], label) {
                 val i = list.selectionIndex
                 val value = entry.text.trim()
                 if (i >= 0 && value.isNotEmpty()) list.setItem(i, value)
             }
-            button(buttons, localeHandler["BookProperties.remove"], label) {
+            button(buttons, localeHandler["Metadata.remove"], label) {
                 val i = list.selectionIndex
                 if (i >= 0) {
                     list.remove(i)
                     if (list.itemCount > 0) list.select(minOf(i, list.itemCount - 1))
                 }
             }
-            button(buttons, localeHandler["BookProperties.moveUp"], label) { move(-1) }
-            button(buttons, localeHandler["BookProperties.moveDown"], label) { move(1) }
+            button(buttons, localeHandler["Metadata.moveUp"], label) { move(-1) }
+            button(buttons, localeHandler["Metadata.moveDown"], label) { move(1) }
         }
 
         private fun move(by: Int) {

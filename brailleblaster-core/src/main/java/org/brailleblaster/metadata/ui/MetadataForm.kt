@@ -26,13 +26,13 @@ import org.brailleblaster.metadata.SourceInfo
 import org.brailleblaster.metadata.Title
 
 /**
- * The values the Book Properties dialog edits, as plain text. It knows nothing about SWT, so the
+ * The values the Metadata dialog edits, as plain text. It knows nothing about SWT, so the
  * editing rules are tested without a display.
  *
  * [applyTo] writes back only the fields the user changed, and marks each of them as coming from
  * the user, so a later import or lookup will not replace them.
  */
-data class BookPropertiesForm(
+data class MetadataForm(
     val titles: List<String> = emptyList(),
     val creators: List<String> = emptyList(),
     val languages: List<String> = emptyList(),
@@ -111,7 +111,7 @@ data class BookPropertiesForm(
     }
 
     companion object {
-        fun from(meta: BookMetadata) = BookPropertiesForm(
+        fun from(meta: BookMetadata) = MetadataForm(
             titles = meta.titles.map { it.value },
             creators = meta.creators.map { it.name },
             languages = meta.languages,

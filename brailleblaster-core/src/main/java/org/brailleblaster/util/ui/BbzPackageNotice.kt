@@ -26,7 +26,7 @@ import org.eclipse.swt.widgets.MessageBox
 import org.eclipse.swt.widgets.Shell
 
 /**
- * Tells the user when the book properties file in a BBZ could not be read, usually after it was
+ * Tells the user when the metadata file in a BBZ could not be read, usually after it was
  * edited outside BrailleBlaster. Does nothing for any other file.
  */
 object BbzPackageNotice {
@@ -35,13 +35,13 @@ object BbzPackageNotice {
         val problem = (archiver as? BBZArchiver)?.packageProblem ?: return
         if (Headless.active || shell == null || shell.isDisposed || BBIni.debugging) return
         MessageBox(shell, SWT.ICON_WARNING or SWT.OK).apply {
-            text = getDefault()["BookProperties.title"]
+            text = getDefault()["Metadata.title"]
             message = message(archiver.path.fileName.toString(), problem)
         }.open()
     }
 
     fun message(fileName: String, problem: String): String = String.format(
-        getDefault()["BookProperties.unreadable"],
+        getDefault()["Metadata.unreadable"],
         BbzPackageIO.PACKAGE_FILE.removePrefix("/"), fileName, problem, BbzPackageIO.INVALID_PACKAGE_FILE.removePrefix("/"),
     )
 }
