@@ -19,6 +19,8 @@ import org.brailleblaster.bbx.BBX
 import org.brailleblaster.bbx.fixers2.ImportFixerCommon
 import org.brailleblaster.metadata.BookMetadata
 import org.brailleblaster.metadata.Creator
+import org.brailleblaster.metadata.MetadataField
+import org.brailleblaster.metadata.Provenance
 import org.brailleblaster.metadata.Title
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -55,6 +57,7 @@ class BbzPackageArchiverTest {
     @Test
     fun newBbzSavesAndReopensMetadata() = withTemp("pkg-new-") { file ->
         val metadata = BookMetadata.create(listOf("en")).copy(titles = listOf(Title("A Book")), creators = listOf(Creator("Ann Author")))
+            .withProvenance(MetadataField.TITLES, Provenance.USER)
         BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
             archiver.metadata = metadata
             archiver.save(file, archiver.bbxDocument, engine, emptySet())
@@ -71,12 +74,32 @@ class BbzPackageArchiverTest {
     @Test
     fun aLanguageTheUserChoseIsKept() = withTemp("pkg-lang-") { file ->
         val metadata = BookMetadata.create().copy(languages = listOf("fr-Brai"))
-            .withProvenance(org.brailleblaster.metadata.MetadataField.LANGUAGES, org.brailleblaster.metadata.Provenance.USER)
+            .withProvenance(MetadataField.LANGUAGES, Provenance.USER)
         BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
             archiver.metadata = metadata
             archiver.save(file, archiver.bbxDocument, engine, emptySet())
         }
         assertEquals(packageIn(file)!!.metadata.languages, listOf("fr-Brai"))
+    }
+
+    @Test
+    fun aBookWithoutMetadataGetsDefaultsThatFollowTheFileName() = withTemp("pkg-defaults-") { file ->
+        withTemp("pkg-renamed-") { dest ->
+            val source = Files.createTempFile("Chapter 5-", ".txt")
+            try {
+                Files.writeString(source, "Some text.")
+                BBZArchiver.createImportedBBZ(source, file, BBX.newDocument()).use { archiver ->
+                    assertEquals(archiver.metadata.title, source.fileName.toString().removeSuffix(".txt"))
+                    assertEquals(archiver.metadata.creators.map { it.name }, listOf("Unknown"))
+                    archiver.saveAs(dest, archiver.bbxDocument, engine, emptySet())
+                }
+                val saved = packageIn(dest)!!.metadata
+                assertEquals(saved.title, dest.fileName.toString().removeSuffix(".bbz"), "Save As renames a default title")
+                assertTrue(saved.validate().none { it.severity == org.brailleblaster.metadata.Severity.ERROR })
+            } finally {
+                Files.deleteIfExists(source)
+            }
+        }
     }
 
     @Test
@@ -138,7 +161,8 @@ class BbzPackageArchiverTest {
     @Test
     fun saveAsCarriesMetadataToTheNewFile() = withTemp("pkg-src-") { file ->
         withTemp("pkg-dest-") { dest ->
-            val metadata = BookMetadata.create().copy(titles = listOf(Title("Moved")))
+            val metadata = BookMetadata.create().copy(titles = listOf(Title("Moved")), creators = listOf(Creator("Ann Author")))
+                .withProvenance(MetadataField.TITLES, Provenance.USER)
             BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
                 archiver.metadata = metadata
                 archiver.save(file, archiver.bbxDocument, engine, emptySet())

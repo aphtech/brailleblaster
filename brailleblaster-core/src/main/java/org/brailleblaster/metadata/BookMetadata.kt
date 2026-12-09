@@ -126,6 +126,23 @@ data class BookMetadata(
         return copy(languages = listOf(language))
     }
 
+    /**
+     * Fills the fields a valid book needs but no source gave:
+     * - the title becomes [defaultTitle] (normally the file name) while the title is still a default,
+     *   so it follows the file name until an import, a lookup or the user sets one;
+     * - an empty creator list becomes [UNKNOWN_CREATOR].
+     *
+     * Both stay marked as defaults, so anything better replaces them. A null [defaultTitle] leaves
+     * the title alone.
+     */
+    fun withDefaults(defaultTitle: String?): BookMetadata {
+        val titled = defaultTitle?.trim()
+            ?.takeIf { it.isNotEmpty() && provenanceOf(MetadataField.TITLES) == Provenance.DEFAULT }
+            ?.let { copy(titles = listOf(Title(it, titleType = "main"))) }
+            ?: this
+        return if (titled.creators.isEmpty()) titled.copy(creators = listOf(Creator(UNKNOWN_CREATOR))) else titled
+    }
+
     /** Problems with the general fields. Format-specific checks belong to the exporter. */
     fun validate(): List<MetadataProblem> = buildList {
         if (identifier.isBlank()) add(MetadataProblem("identifier", Severity.ERROR, "The book has no identifier."))
@@ -145,6 +162,12 @@ data class BookMetadata(
         fun isW3cDate(value: String): Boolean = W3C_DATE.matches(value.trim())
 
         fun newIdentifier(uuid: UUID = UUID.randomUUID()): String = "urn:uuid:$uuid"
+
+        /** Title of a new book that has not been saved yet. */
+        const val UNTITLED = "Untitled"
+
+        /** Creator of a book whose author is not known. */
+        const val UNKNOWN_CREATOR = "Unknown"
 
         /** Case-sensitive: liblouis tables are lowercase, BrailleBlaster's own (`UEB-quotes-double.cti`) are not. */
         private val TABLE_LANGUAGE = Regex("""^([a-z]{2,3})(?:[-_.]|$)""")

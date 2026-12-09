@@ -67,8 +67,14 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
         }
         // Set where the document was really imported from, not the temp bbx.
         archiver.importedFrom = file
-        if (fileData.type == ArchiverFactory.Types.EPUB && archiver is BBZArchiver) {
-            epubMetadata(file)?.let { archiver.metadata = archiver.metadata.merge(it) }
+        if (archiver is BBZArchiver) {
+            // The archiver was made from pandoc's temporary BBX; the title default comes from the real file
+            archiver.metadata = archiver.metadata.withDefaults(BBZArchiver.defaultTitleFor(file))
+            when (fileData.type) {
+                ArchiverFactory.Types.EPUB -> epubMetadata(file)
+                ArchiverFactory.Types.DOCX -> docxMetadata(file)
+                else -> null
+            }?.let { archiver.metadata = archiver.metadata.merge(it) }
         }
         return archiver
     }
@@ -81,6 +87,17 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
         }
     } catch (e: Exception) {
         log.warn("Could not read the metadata of {}", epub, e)
+        null
+    }
+
+    /** The title and description Word keeps in `docProps/core.xml`; pandoc does not carry them over. */
+    internal fun docxMetadata(docx: Path): BookMetadata? = try {
+        FileSystems.newFileSystem(docx).use { zip ->
+            zip.getPath("/docProps/core.xml").takeIf { Files.exists(it) }
+                ?.let { MetadataImport.fromDocxCoreProperties(XMLHandler().load(it)) }
+        }
+    } catch (e: Exception) {
+        log.warn("Could not read the document properties of {}", docx, e)
         null
     }
 

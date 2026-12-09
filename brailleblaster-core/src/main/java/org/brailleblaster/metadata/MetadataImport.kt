@@ -77,6 +77,20 @@ object MetadataImport {
         return fromFlatOpf(flat)
     }
 
+    /**
+     * Metadata from a DOCX's `docProps/core.xml`: the title and description only. Word fills
+     * `dc:creator` with the name of whoever made the file, usually the transcriber, not the book's
+     * author, so it is not read.
+     */
+    fun fromDocxCoreProperties(core: Document): BookMetadata {
+        val wanted = setOf("title", "description")
+        val flat = Element("metadata", OPF_NS)
+        FastXPath.descendant(core).filterIsInstance<Element>()
+            .filter { it.namespaceURI == DC_NS && it.localName in wanted && it.value.isNotBlank() }
+            .forEach { flat.appendChild(Element("dc:${it.localName}", DC_NS).apply { appendChild(it.value.trim()) }) }
+        return fromFlatOpf(flat)
+    }
+
     private fun empty() = BookMetadata(identifier = PLACEHOLDER_ID)
 
     private fun fromFlatOpf(flat: Element): BookMetadata {

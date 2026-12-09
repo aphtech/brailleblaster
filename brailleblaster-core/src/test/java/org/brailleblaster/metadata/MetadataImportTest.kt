@@ -99,4 +99,20 @@ class MetadataImportTest {
         assertEquals(merged.identifier, base.identifier)
         assertEquals(merged.title, "Moby-Dick")
     }
+
+    @Test
+    fun docxCorePropertiesGiveTitleAndDescriptionButNotTheFilesAuthor() {
+        val meta = MetadataImport.fromDocxCoreProperties(parse("""
+            <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+                xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <dc:title> The Old Man and the Sea </dc:title>
+              <dc:description>A short novel</dc:description>
+              <dc:creator>transcriber</dc:creator>
+              <dc:subject></dc:subject>
+            </cp:coreProperties>""".trimIndent()))
+        assertEquals(meta.title, "The Old Man and the Sea")
+        assertEquals(meta.description, "A short novel")
+        assertTrue(meta.creators.isEmpty())
+        assertEquals(meta.provenanceOf(MetadataField.TITLES), Provenance.IMPORTED)
+    }
 }

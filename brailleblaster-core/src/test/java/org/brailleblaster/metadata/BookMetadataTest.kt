@@ -160,4 +160,28 @@ class BookMetadataTest {
         assertEquals(chosen.withDefaultLanguage("en-ueb-g2.ctb").languages, listOf("fr-Brai"))
         assertEquals(fresh.withDefaultLanguage("nemeth.ctb"), fresh, "no language table, nothing changes")
     }
+
+    @Test
+    fun defaultsGiveTitleFromFileNameAndUnknownCreator() {
+        val fresh = BookMetadata.create(emptyList(), clock, uuid)
+        val filled = fresh.withDefaults("Chapter 5")
+        assertEquals(filled.titles, listOf(Title("Chapter 5", titleType = "main")))
+        assertEquals(filled.creators, listOf(Creator("Unknown")))
+        assertEquals(filled.provenanceOf(MetadataField.TITLES), Provenance.DEFAULT)
+        assertTrue(filled.validate().none { it.severity == Severity.ERROR }, "a book with defaults is valid")
+        assertEquals(filled.withDefaults("Moby Dick").title, "Moby Dick", "a default title follows the file name")
+        assertEquals(filled.withDefaults(null).title, "Chapter 5")
+    }
+
+    @Test
+    fun defaultsNeverReplaceRealValues() {
+        val imported = BookMetadata.create(emptyList(), clock, uuid)
+            .merge(BookMetadata("", titles = listOf(Title("Real Title")), creators = listOf(Creator("Real Author")),
+                provenance = mapOf(MetadataField.TITLES to Provenance.IMPORTED, MetadataField.CREATORS to Provenance.IMPORTED)))
+        assertEquals(imported.withDefaults("file name"), imported)
+        val defaulted = BookMetadata.create(emptyList(), clock, uuid).withDefaults("file name")
+        val merged = defaulted.merge(imported)
+        assertEquals(merged.title, "Real Title", "an import replaces the default title")
+        assertEquals(merged.creators, listOf(Creator("Real Author")), "and the Unknown creator")
+    }
 }

@@ -49,10 +49,12 @@ class BBZArchiver(
     /**
      * The book's metadata, saved in the package file. A BBZ saved by a release without package
      * files gets new metadata here, filled from the dc:* metas a NIMAS import left in the BBX head,
-     * and written on the next save.
+     * and written on the next save. Either way a missing title or creator gets a default
+     * ([BookMetadata.withDefaults]), so every book has valid metadata.
      */
-    var metadata: BookMetadata = BbzPackageIO.read(zipFS)?.metadata
-        ?: BookMetadata.create().merge(MetadataImport.fromHeadMetas(bbxDocument))
+    var metadata: BookMetadata = (BbzPackageIO.read(zipFS)?.metadata
+        ?: BookMetadata.create().merge(MetadataImport.fromHeadMetas(bbxDocument)))
+        .withDefaults(defaultTitleFor(path))
 ) : BaseArchiver(null, null), Archiver2 {
     enum class BBZSaveOptions : SaveOptions {
         IncludeBRF,
@@ -193,6 +195,7 @@ class BBZArchiver(
         // Written last so the manifest lists everything saved above
         try {
             metadata = metadata.withDefaultLanguage(engine.brailleSettings.mainTranslationTable)
+                .withDefaults(defaultTitleFor(destZipPath))
             val manifest = BbzPackageIO.scanManifest(destZipFS, destZipFS.getPath(relativeBBXPath), storedImages)
             BbzPackageIO.write(destZipFS, BbzPackage(metadata, manifest))
         } catch (e: Exception) {
@@ -305,7 +308,7 @@ class BBZArchiver(
                     bbxDocument
                 ).also { archiver ->
                     // File > New opens a bundled template: each new book gets its own identifier
-                    if (LegacyImports.isBundledTemplate(file)) archiver.metadata = BookMetadata.create()
+                    if (LegacyImports.isBundledTemplate(file)) archiver.metadata = BookMetadata.create().withDefaults(BookMetadata.UNTITLED)
                     if (legacyVersion != null) {
                         val report = LegacyBbxUpgrader.upgrade(bbxDocument, legacyVersion)
                         LegacyImports.markConverted(archiver, file, report)
@@ -349,6 +352,17 @@ class BBZArchiver(
          * File in ZIP archive that says where the BBX is stored
          */
         const val LOCATION_FILE = "/bbx_location"
+
+        /**
+         * The default title for a book stored in or imported from [file]: its name without the
+         * extension. Null for auto-save files, whose names are not the book's.
+         */
+        fun defaultTitleFor(file: Path): String? {
+            val autoSave = runCatching { org.brailleblaster.BBIni.autoSavePath.toAbsolutePath().normalize() }.getOrNull()
+            if (autoSave != null && file.toAbsolutePath().normalize().startsWith(autoSave)) return null
+            if (LegacyImports.isBundledTemplate(file)) return BookMetadata.UNTITLED
+            return file.nameWithoutExtension.takeIf { it.isNotBlank() }
+        }
         fun loadLocationFile(zipPath: Path?, zipFS: FileSystem): Path? {
             //Verify this is a valid BBZ archive that can be opened later
             val locationPath = zipFS.getPath(LOCATION_FILE)
@@ -397,6 +411,7 @@ class BBZArchiver(
         fun createImportedBBZ(importedFrom: Path?, bbzPath: Path, bbxDocument: Document): BBZArchiver {
             val archiver = createNewBBZ(bbzPath, bbxDocument)
             archiver.importedFrom = importedFrom
+            importedFrom?.let { archiver.metadata = archiver.metadata.withDefaults(defaultTitleFor(it)) }
             // Store the book's images now so they show before the first save
             importedFrom?.toAbsolutePath()?.parent?.let { dir ->
                 try {
