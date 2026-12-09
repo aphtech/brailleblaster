@@ -19,6 +19,7 @@ import nu.xom.Document
 import nu.xom.Element
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.utd.internal.xml.FastXPath
+import org.brailleblaster.utils.xml.UTD_NS
 import org.slf4j.LoggerFactory
 import java.net.URI
 import java.net.URLDecoder
@@ -40,6 +41,9 @@ data class ImageCopyReport(val copied: List<String>, val rewritten: Map<String, 
  * - Any other source (an absolute path, a `file:` URL, a path with `..`) is copied under
  *   [IMAGES_DIR] and the image's source is rewritten to the new relative path.
  * - Web and `data:` URLs are left alone.
+ *
+ * Both image elements (`bb:source`) and image placeholders (`utd:src`, which the placeholder dialog
+ * fills with an absolute path) are handled.
  */
 object BbzResources {
     private val log = LoggerFactory.getLogger(BbzResources::class.java)
@@ -53,6 +57,38 @@ object BbzResources {
 
     fun sourceOf(element: Element): String? = BBX.SPAN.IMAGE.ATTRIB_SOURCE.getAttribute(element)?.value?.takeIf { it.isNotBlank() }
 
+    /** Image placeholders, which keep their image path in `utd:src`. */
+    fun placeholderElements(doc: Document): List<Element> = FastXPath.descendant(doc).filterIsInstance<Element>()
+        .filter { BBX.BLOCK.IMAGE_PLACEHOLDER.isA(it) && placeholderSourceOf(it) != null }
+        .toList()
+
+    /**
+     * A file on disk for [source] that another program can open: the file itself when it is an
+     * existing absolute path, otherwise a temporary copy of the image stored in the BBZ.
+     */
+    fun fileForViewing(archiver: Archiver2, source: String): Path? {
+        runCatching { Paths.get(source) }.getOrNull()
+            ?.takeIf { it.isAbsolute && Files.isRegularFile(it) }
+            ?.let { return it }
+        val stored = runCatching { archiver.resolveSibling(Paths.get(source)) }.getOrNull()
+            ?.takeIf { Files.isRegularFile(it) } ?: return null
+        if (stored.fileSystem == java.nio.file.FileSystems.getDefault()) return stored
+        val ext = stored.fileName.toString().substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        return Files.createTempFile("bb-image-", ext).also {
+            it.toFile().deleteOnExit()
+            Files.copy(stored, it, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    fun placeholderSourceOf(element: Element): String? = element.getAttributeValue("src", UTD_NS)?.takeIf { it.isNotBlank() }
+
+    /** One attribute that names an image file. */
+    private class ImageRef(val source: String, val rewrite: (String) -> Unit)
+
+    private fun references(doc: Document): List<ImageRef> =
+        imageElements(doc).map { e -> ImageRef(sourceOf(e)!!) { BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(e, it) } } +
+            placeholderElements(doc).map { e -> ImageRef(placeholderSourceOf(e)!!) { e.getAttribute("src", UTD_NS).value = it } }
+
     /**
      * Copies into [zipFS] every image of [doc] that is not already there. Relative sources are
      * looked up in [searchDirs], in order; the directories may be on any file system.
@@ -65,7 +101,7 @@ object BbzResources {
         // Images already under IMAGES_DIR, by content, filled the first time an image goes there
         val byHash by lazy { existingImagesByHash(zipFS) }
 
-        imageElements(doc).groupBy { sourceOf(it)!! }.forEach { (source, elements) ->
+        references(doc).groupBy { it.source }.forEach { (source, refs) ->
             if (isRemote(source)) return@forEach
             val inPlace = inPlaceTarget(source, bbxDir)
             if (inPlace != null && Files.exists(inPlace)) return@forEach
@@ -84,7 +120,7 @@ object BbzResources {
             if (inPlace == null) {
                 byHash.putIfAbsent(sha256(target), target)
                 val href = bbxDir.relativize(target).joinToString("/")
-                elements.forEach { BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(it, href) }
+                refs.forEach { it.rewrite(href) }
                 rewritten[source] = href
             }
         }

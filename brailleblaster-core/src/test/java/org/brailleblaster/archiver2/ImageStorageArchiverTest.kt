@@ -87,6 +87,29 @@ class ImageStorageArchiverTest {
     }
 
     @Test
+    fun imagePlaceholdersAreStoredAndCanBeOpened() {
+        val outside = Files.createTempFile("placeholder-", ".png").also { Files.writeString(it, "P") }
+        try {
+            val file = tempDir.resolve("placeholder.bbz")
+            val placeholder = BBX.BLOCK.IMAGE_PLACEHOLDER.create().apply {
+                addAttribute(nu.xom.Attribute("utd:skipLines", org.brailleblaster.utils.xml.UTD_NS, "3"))
+                addAttribute(nu.xom.Attribute("utd:src", org.brailleblaster.utils.xml.UTD_NS, outside.toString()))
+            }
+            val doc = BBX.newDocument().apply { rootElement.appendChild(placeholder) }
+            BBZArchiver.createNewBBZ(file, doc).use { archiver ->
+                assertEquals(BbzResources.fileForViewing(archiver, outside.toString()), outside, "before saving, the original file")
+                archiver.save(file, archiver.bbxDocument, engine, emptySet())
+                val source = BbzResources.placeholderSourceOf(placeholder)!!
+                assertTrue(source.startsWith("images/"), source)
+                val viewed = BbzResources.fileForViewing(archiver, source)!!
+                assertEquals(Files.readString(viewed), "P", "after saving, a copy of the stored image")
+            }
+        } finally {
+            Files.deleteIfExists(outside)
+        }
+    }
+
+    @Test
     fun savingPicksUpImagesBesideTheBbz() {
         Files.createDirectories(tempDir.resolve("pics"))
         Files.writeString(tempDir.resolve("pics/a.png"), "A")
