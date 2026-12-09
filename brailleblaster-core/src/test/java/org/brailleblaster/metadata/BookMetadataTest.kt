@@ -98,6 +98,13 @@ class BookMetadataTest {
     }
 
     @Test
+    fun sourceIsMergedPartByPart() {
+        val current = base().copy(source = SourceInfo(isbn = "9780306406157", publisher = "Harper"))
+        val incoming = base().copy(source = SourceInfo(date = "1851"))
+        assertEquals(current.merge(incoming).source, SourceInfo(isbn = "9780306406157", publisher = "Harper", date = "1851"))
+    }
+
+    @Test
     fun mergeNeverOverwritesAStrongerSource() {
         val edited = base().copy(titles = listOf(Title("Typed by user"))).withProvenance(MetadataField.TITLES, Provenance.USER)
         val lookup = base().copy(titles = listOf(Title("From lookup")), creators = listOf(Creator("Looked Up")))

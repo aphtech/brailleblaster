@@ -16,6 +16,9 @@
 package org.brailleblaster.archiver2
 
 import org.brailleblaster.BBIni
+import org.brailleblaster.metadata.BookMetadata
+import org.brailleblaster.metadata.MetadataImport
+import org.brailleblaster.utd.internal.xml.XMLHandler
 import org.brailleblaster.pandoc.DocxPageBreaks
 import org.brailleblaster.pandoc.FixImage
 import org.brailleblaster.pandoc.FixMathML
@@ -64,7 +67,21 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
         }
         // Set where the document was really imported from, not the temp bbx.
         archiver.importedFrom = file
+        if (fileData.type == ArchiverFactory.Types.EPUB && archiver is BBZArchiver) {
+            epubMetadata(file)?.let { archiver.metadata = archiver.metadata.merge(it) }
+        }
         return archiver
+    }
+
+    /** The metadata in an EPUB's package document; pandoc does not carry it into the BBX. */
+    internal fun epubMetadata(epub: Path): BookMetadata? = try {
+        FileSystems.newFileSystem(epub).use { zip ->
+            OPFUtils.findOPFFilesInFolder(zip.getPath("/")).firstOrNull()
+                ?.let { MetadataImport.fromOpf(XMLHandler().load(it)) }
+        }
+    } catch (e: Exception) {
+        log.warn("Could not read the metadata of {}", epub, e)
+        null
     }
 
     override val extensionsAndDescription: Map<String, String> = mapOf(

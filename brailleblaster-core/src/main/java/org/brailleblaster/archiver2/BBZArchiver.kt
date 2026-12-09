@@ -21,6 +21,7 @@ import org.brailleblaster.bbx.legacy.LegacyFormat
 import org.brailleblaster.bbx.legacy.V2ToBBXConverter
 import org.brailleblaster.exceptions.BBNotifyException
 import org.brailleblaster.metadata.BookMetadata
+import org.brailleblaster.metadata.MetadataImport
 import org.brailleblaster.utd.BRFWriter
 import org.brailleblaster.utd.UTDTranslationEngine
 import org.brailleblaster.utd.internal.xml.XMLHandler
@@ -47,9 +48,11 @@ class BBZArchiver(
     override val bbxDocument: Document,
     /**
      * The book's metadata, saved in the package file. A BBZ saved by a release without package
-     * files gets new metadata here, which is written on the next save.
+     * files gets new metadata here, filled from the dc:* metas a NIMAS import left in the BBX head,
+     * and written on the next save.
      */
-    var metadata: BookMetadata = BbzPackageIO.read(zipFS)?.metadata ?: BookMetadata.create()
+    var metadata: BookMetadata = BbzPackageIO.read(zipFS)?.metadata
+        ?: BookMetadata.create().merge(MetadataImport.fromHeadMetas(bbxDocument))
 ) : BaseArchiver(null, null), Archiver2 {
     enum class BBZSaveOptions : SaveOptions {
         IncludeBRF,

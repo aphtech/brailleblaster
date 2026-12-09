@@ -154,7 +154,14 @@ data class BookMetadata(
             MetadataField.LANGUAGES to Accessor({ it.languages.isEmpty() }) { t, s -> t.copy(languages = s.languages) },
             MetadataField.DATE to Accessor({ it.date.isNullOrBlank() }) { t, s -> t.copy(date = s.date) },
             MetadataField.DATE_COPYRIGHTED to Accessor({ it.dateCopyrighted.isNullOrBlank() }) { t, s -> t.copy(dateCopyrighted = s.dateCopyrighted) },
-            MetadataField.SOURCE to Accessor({ it.source.isEmpty }) { t, s -> t.copy(source = s.source) },
+            // Part by part, so a source that only knows the date keeps the ISBN and publisher already known
+            MetadataField.SOURCE to Accessor({ it.source.isEmpty }) { t, s ->
+                t.copy(source = SourceInfo(
+                    isbn = s.source.isbn.takeUnless { it.isNullOrBlank() } ?: t.source.isbn,
+                    publisher = s.source.publisher.takeUnless { it.isNullOrBlank() } ?: t.source.publisher,
+                    date = s.source.date.takeUnless { it.isNullOrBlank() } ?: t.source.date,
+                ))
+            },
             MetadataField.PUBLISHER to Accessor({ it.publisher.isNullOrBlank() }) { t, s -> t.copy(publisher = s.publisher) },
             MetadataField.RIGHTS to Accessor({ it.rights.isNullOrBlank() }) { t, s -> t.copy(rights = s.rights) },
             MetadataField.SUBJECTS to Accessor({ it.subjects.isEmpty() }) { t, s -> t.copy(subjects = s.subjects) },
