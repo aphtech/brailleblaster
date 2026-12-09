@@ -1,0 +1,110 @@
+/*
+ * Copyright (C) 2026 American Printing House for the Blind
+ *
+ * This program is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation, version 3.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.brailleblaster.archiver2
+
+import org.brailleblaster.bbx.BBX
+import org.brailleblaster.bbx.fixers2.ImportFixerCommon
+import org.brailleblaster.metadata.BookMetadata
+import org.brailleblaster.metadata.Creator
+import org.brailleblaster.metadata.Title
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.net.URI
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** The package file is written on save and read back on open. */
+class BbzPackageArchiverTest {
+    private val engine = ImportFixerCommon.UTD_ENGINE
+
+    private fun tempBbz(prefix: String): Path = Files.createTempFile(prefix, ".bbz").also { Files.delete(it) }
+
+    private fun <T> withTemp(prefix: String, block: (Path) -> T): T {
+        val file = tempBbz(prefix)
+        try {
+            return block(file)
+        } finally {
+            if (Files.exists(file) && ZipHandles.has(file)) ZipHandles.close(file)
+            Files.deleteIfExists(file)
+        }
+    }
+
+    private fun load(file: Path): BBZArchiver = ArchiverFactory.load(file) as BBZArchiver
+
+    /** Reads the package straight from the zip, without BrailleBlaster's handle cache. */
+    private fun packageIn(file: Path): BbzPackage? =
+        FileSystems.newFileSystem(URI.create("jar:" + file.toUri()), emptyMap<String, Any>()).use { BbzPackageIO.read(it) }
+
+    @Test
+    fun newBbzSavesAndReopensMetadata() = withTemp("pkg-new-") { file ->
+        val metadata = BookMetadata.create(listOf("en")).copy(titles = listOf(Title("A Book")), creators = listOf(Creator("Ann Author")))
+        BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
+            archiver.metadata = metadata
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+        }
+        val pkg = packageIn(file)
+        assertNotNull(pkg)
+        assertEquals(pkg!!.metadata, metadata)
+        assertEquals(pkg.manifest.map { it.href to it.properties }, listOf("document.bbx" to "bbx"))
+        load(file).use { assertEquals(it.metadata, metadata) }
+    }
+
+    @Test
+    fun manifestListsBrfAndPefWhenSaved() = withTemp("pkg-brf-") { file ->
+        BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
+            archiver.save(file, archiver.bbxDocument, engine,
+                setOf(BBZArchiver.BBZSaveOptions.IncludeBRF, BBZArchiver.BBZSaveOptions.IncludePEF))
+        }
+        assertEquals(packageIn(file)!!.manifest.map { it.href }, listOf("document.bbx", "document.brf", "document.pef"))
+    }
+
+    @Test
+    fun bbzWithoutPackageKeepsItsIdentifierAcrossSaves() = withTemp("pkg-old-") { file ->
+        Files.copy(Path.of(javaClass.getResource("/org/brailleblaster/printView/pasteAfterDirectTranslation.bbz")!!.toURI()), file)
+        assertEquals(packageIn(file), null, "fixture was saved before package files existed")
+
+        val identifier = load(file).use { archiver ->
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+            archiver.metadata.identifier
+        }
+        assertEquals(packageIn(file)!!.metadata.identifier, identifier)
+        load(file).use { archiver ->
+            assertEquals(archiver.metadata.identifier, identifier)
+            archiver.save(file, archiver.bbxDocument, engine, emptySet())
+        }
+        assertEquals(packageIn(file)!!.metadata.identifier, identifier, "a second save keeps the identifier")
+    }
+
+    @Test
+    fun saveAsCarriesMetadataToTheNewFile() = withTemp("pkg-src-") { file ->
+        withTemp("pkg-dest-") { dest ->
+            val metadata = BookMetadata.create().copy(titles = listOf(Title("Moved")))
+            BBZArchiver.createNewBBZ(file, BBX.newDocument()).use { archiver ->
+                archiver.metadata = metadata
+                archiver.save(file, archiver.bbxDocument, engine, emptySet())
+                archiver.saveAs(dest, archiver.bbxDocument, engine, emptySet())
+                assertEquals(archiver.path, dest)
+            }
+            assertEquals(packageIn(dest)!!.metadata, metadata)
+            assertFalse(ZipHandles.has(dest))
+            assertTrue(Files.exists(dest))
+        }
+    }
+}

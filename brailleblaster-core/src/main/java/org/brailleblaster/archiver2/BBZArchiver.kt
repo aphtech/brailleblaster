@@ -20,6 +20,7 @@ import org.brailleblaster.bbx.legacy.LegacyBbxUpgrader
 import org.brailleblaster.bbx.legacy.LegacyFormat
 import org.brailleblaster.bbx.legacy.V2ToBBXConverter
 import org.brailleblaster.exceptions.BBNotifyException
+import org.brailleblaster.metadata.BookMetadata
 import org.brailleblaster.utd.BRFWriter
 import org.brailleblaster.utd.UTDTranslationEngine
 import org.brailleblaster.utd.internal.xml.XMLHandler
@@ -43,7 +44,12 @@ class BBZArchiver(
     override var path: Path,
     private var zipFS: FileSystem,
     private var bbxPath: Path,
-    override val bbxDocument: Document
+    override val bbxDocument: Document,
+    /**
+     * The book's metadata, saved in the package file. A BBZ saved by a release without package
+     * files gets new metadata here, which is written on the next save.
+     */
+    var metadata: BookMetadata = BbzPackageIO.read(zipFS)?.metadata ?: BookMetadata.create()
 ) : BaseArchiver(null, null), Archiver2 {
     enum class BBZSaveOptions : SaveOptions {
         IncludeBRF,
@@ -159,6 +165,13 @@ class BBZArchiver(
             } catch (e: IOException) {
                 throw RuntimeException("Failed to create and insert the BRF into the BBZ.", e)
             }
+        }
+        // Written last so the manifest lists everything saved above
+        try {
+            val manifest = BbzPackageIO.scanManifest(destZipFS, destZipFS.getPath(relativeBBXPath))
+            BbzPackageIO.write(destZipFS, BbzPackage(metadata, manifest))
+        } catch (e: Exception) {
+            Notify.showException("Failed to save the book's metadata in ", e)
         }
         isZipValid(zipFS)
     }
