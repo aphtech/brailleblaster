@@ -16,6 +16,10 @@
 package org.brailleblaster.metadata.ui
 
 import org.brailleblaster.metadata.BookMetadata
+import org.brailleblaster.metadata.Isbn
+import org.brailleblaster.metadata.MetadataField
+import org.brailleblaster.metadata.lookup.LookupResult
+import org.brailleblaster.metadata.lookup.OpenLibraryClient
 import org.brailleblaster.metadata.Severity
 import org.brailleblaster.utils.localization.LocaleHandler.Companion.getDefault
 import org.brailleblaster.utils.swt.EasySWT
@@ -44,6 +48,7 @@ class MetadataDialog(
     parent: Shell,
     private val original: BookMetadata,
     private val extensions: List<MetadataEditorExtension> = MetadataEditorExtension.all(),
+    private val lookupClient: OpenLibraryClient = OpenLibraryClient(),
     private val onOk: (BookMetadata) -> Unit,
 ) {
     private val shell = Shell(parent, SWT.DIALOG_TRIM or SWT.APPLICATION_MODAL or SWT.RESIZE)
@@ -63,6 +68,13 @@ class MetadataDialog(
     private lateinit var description: Text
     private lateinit var problems: Text
     private val sections = mutableListOf<MetadataEditorExtension.Section>()
+    private lateinit var lookupButton: Button
+    private lateinit var lookupStatus: Label
+    /** Values a lookup filled in, for [MetadataForm.applyTo]. */
+    private var lookedUp = mapOf<MetadataField, Any>()
+    /** Counts lookups, so the answer to a cancelled one is ignored. */
+    private var lookupRun = 0
+    private var lookingUp = false
 
     init {
         shell.text = localeHandler["Metadata.title"]
@@ -79,6 +91,16 @@ class MetadataDialog(
         }
         tab(tabs, localeHandler["Metadata.tab.source"]) { page ->
             isbn = field(page, localeHandler["Metadata.isbn"], start.isbn)
+            Label(page, SWT.NONE)
+            lookupButton = Button(page, SWT.PUSH).apply {
+                text = localeHandler["Metadata.lookup.button"]
+                layoutData = GridData(SWT.BEGINNING, SWT.CENTER, false, false)
+                addSelectionListener(EasySWT.makeSelectedListener { onLookupPressed() })
+            }
+            Label(page, SWT.NONE)
+            lookupStatus = Label(page, SWT.WRAP).apply {
+                layoutData = GridData(SWT.FILL, SWT.CENTER, true, false).apply { widthHint = 350 }
+            }
             sourcePublisher = field(page, localeHandler["Metadata.sourcePublisher"], start.sourcePublisher)
             sourceDate = field(page, localeHandler["Metadata.sourceDate"], start.sourceDate)
         }
@@ -147,9 +169,85 @@ class MetadataDialog(
             }.open()
             return
         }
-        val edited = sections.fold(form.applyTo(original)) { meta, section -> section.applyTo(meta) }
+        val edited = sections.fold(form.applyTo(original, lookedUp)) { meta, section -> section.applyTo(meta) }
         shell.close()
         if (edited != original) onOk(edited)
+    }
+
+    /**
+     * Looks the ISBN up on Open Library in the background. While it runs the button cancels it.
+     * Nothing changes until the user picks a result; the values it fills in stay editable.
+     */
+    private fun onLookupPressed() {
+        if (lookingUp) {
+            lookupRun++
+            endLookup(localeHandler["Metadata.lookup.cancelled"])
+            return
+        }
+        val typed = isbn.text.trim()
+        if (Isbn.normalize(typed) == null) {
+            message(SWT.ICON_INFORMATION, localeHandler["Metadata.lookup.needIsbn"])
+            isbn.setFocus()
+            return
+        }
+        val run = ++lookupRun
+        lookingUp = true
+        lookupButton.text = localeHandler["Metadata.lookup.cancel"]
+        lookupStatus.text = localeHandler["Metadata.lookup.running"]
+        shell.layout(true, true)
+        val display = shell.display
+        lookupClient.lookup(typed).thenAccept { result ->
+            if (!display.isDisposed) display.asyncExec {
+                if (shell.isDisposed || run != lookupRun) return@asyncExec
+                endLookup("")
+                showLookupResult(result, typed)
+            }
+        }
+    }
+
+    private fun endLookup(status: String) {
+        lookingUp = false
+        lookupButton.text = localeHandler["Metadata.lookup.button"]
+        lookupStatus.text = status
+        shell.layout(true, true)
+    }
+
+    private fun showLookupResult(result: LookupResult, typed: String) {
+        when (result) {
+            is LookupResult.NotFound -> {
+                lookupStatus.text = localeHandler["Metadata.lookup.notFound"].format(typed)
+                message(SWT.ICON_INFORMATION, lookupStatus.text)
+            }
+            is LookupResult.Error -> {
+                lookupStatus.text = localeHandler["Metadata.lookup.error"].format(result.message)
+                message(SWT.ICON_WARNING, lookupStatus.text)
+            }
+            is LookupResult.Found -> LookupResultDialog(shell, result.records, form()) { record, fields ->
+                val choice = LookupChoice.apply(form(), record, fields, typed)
+                showForm(choice.form)
+                lookedUp = lookedUp + choice.lookedUp
+                lookupStatus.text = localeHandler["Metadata.lookup.applied"]
+                updateProblems()
+                shell.layout(true, true)
+            }
+        }
+    }
+
+    /** Puts the values a lookup can change back into the controls. */
+    private fun showForm(form: MetadataForm) {
+        titles.values = form.titles
+        creators.values = form.creators
+        isbn.text = form.isbn
+        sourcePublisher.text = form.sourcePublisher
+        sourceDate.text = form.sourceDate
+        dateCopyrighted.text = form.dateCopyrighted
+    }
+
+    private fun message(icon: Int, text: String) {
+        MessageBox(shell, icon or SWT.OK).apply {
+            this.text = localeHandler["Metadata.title"]
+            message = text
+        }.open()
     }
 
     /** One page of the dialog: a label column and a value column. */
@@ -183,7 +281,12 @@ class MetadataDialog(
         private val list: SwtList
         private val entry: Text
 
-        val values: List<String> get() = list.items.toList()
+        var values: List<String>
+            get() = list.items.toList()
+            set(value) {
+                list.setItems(*value.toTypedArray())
+                entry.text = ""
+            }
 
         init {
             Label(parent, SWT.NONE).apply {

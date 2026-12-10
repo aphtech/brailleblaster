@@ -46,34 +46,53 @@ data class MetadataForm(
     val subjects: List<String> = emptyList(),
     val description: String = "",
 ) {
-    /** The metadata with this form's changes, compared with what [from] gave for [original]. */
-    fun applyTo(original: BookMetadata): BookMetadata {
+    /**
+     * The metadata with this form's changes, compared with what [from] gave for [original]. A changed
+     * field is marked as coming from the user, unless it still holds the value a lookup put there
+     * ([lookedUp], from [withLookup]); then it is marked as coming from the lookup.
+     */
+    fun applyTo(original: BookMetadata, lookedUp: Map<MetadataField, Any> = emptyMap()): BookMetadata {
         val before = from(original)
-        val changes: List<Pair<MetadataField, (BookMetadata) -> BookMetadata>> = listOfNotNull(
-            change(before.titles, titles, MetadataField.TITLES) { m -> m.copy(titles = titlesFor(m.titles)) },
-            change(before.creators, creators, MetadataField.CREATORS) { m -> m.copy(creators = creatorsFor(m.creators)) },
-            change(before.languages, languages, MetadataField.LANGUAGES) { m -> m.copy(languages = clean(languages)) },
-            change(before.date, date, MetadataField.DATE) { m -> m.copy(date = date.trim().ifEmpty { null }) },
-            change(before.dateCopyrighted, dateCopyrighted, MetadataField.DATE_COPYRIGHTED) { m ->
-                m.copy(dateCopyrighted = dateCopyrighted.trim().ifEmpty { null })
-            },
-            change(
-                listOf(before.isbn, before.sourcePublisher, before.sourceDate),
-                listOf(isbn, sourcePublisher, sourceDate),
-                MetadataField.SOURCE,
-            ) { m ->
-                m.copy(source = SourceInfo(
-                    isbn = isbn.trim().let { Isbn.normalize(it) ?: it }.ifEmpty { null },
-                    publisher = sourcePublisher.trim().ifEmpty { null },
-                    date = sourceDate.trim().ifEmpty { null },
-                ))
-            },
-            change(before.publisher, publisher, MetadataField.PUBLISHER) { m -> m.copy(publisher = publisher.trim().ifEmpty { null }) },
-            change(before.rights, rights, MetadataField.RIGHTS) { m -> m.copy(rights = rights.trim().ifEmpty { null }) },
-            change(before.subjects, subjects, MetadataField.SUBJECTS) { m -> m.copy(subjects = clean(subjects)) },
-            change(before.description, description, MetadataField.DESCRIPTION) { m -> m.copy(description = description.trim().ifEmpty { null }) },
-        )
-        return changes.fold(original) { acc, (field, apply) -> apply(acc).withProvenance(field, Provenance.USER) }
+        return MetadataField.entries
+            .filter { normalized(before.valueOf(it)) != normalized(valueOf(it)) }
+            .fold(original) { acc, field ->
+                val source = lookedUp[field]?.takeIf { normalized(it) == normalized(valueOf(field)) }
+                    ?.let { Provenance.LOOKUP } ?: Provenance.USER
+                setter(field)(acc).withProvenance(field, source)
+            }
+    }
+
+    /** The form's value for [field], as [applyTo] compares it. */
+    fun valueOf(field: MetadataField): Any = when (field) {
+        MetadataField.TITLES -> titles
+        MetadataField.CREATORS -> creators
+        MetadataField.LANGUAGES -> languages
+        MetadataField.DATE -> date
+        MetadataField.DATE_COPYRIGHTED -> dateCopyrighted
+        MetadataField.SOURCE -> listOf(isbn, sourcePublisher, sourceDate)
+        MetadataField.PUBLISHER -> publisher
+        MetadataField.RIGHTS -> rights
+        MetadataField.SUBJECTS -> subjects
+        MetadataField.DESCRIPTION -> description
+    }
+
+    private fun setter(field: MetadataField): (BookMetadata) -> BookMetadata = when (field) {
+        MetadataField.TITLES -> { m -> m.copy(titles = titlesFor(m.titles)) }
+        MetadataField.CREATORS -> { m -> m.copy(creators = creatorsFor(m.creators)) }
+        MetadataField.LANGUAGES -> { m -> m.copy(languages = clean(languages)) }
+        MetadataField.DATE -> { m -> m.copy(date = date.trim().ifEmpty { null }) }
+        MetadataField.DATE_COPYRIGHTED -> { m -> m.copy(dateCopyrighted = dateCopyrighted.trim().ifEmpty { null }) }
+        MetadataField.SOURCE -> { m ->
+            m.copy(source = SourceInfo(
+                isbn = isbn.trim().let { Isbn.normalize(it) ?: it }.ifEmpty { null },
+                publisher = sourcePublisher.trim().ifEmpty { null },
+                date = sourceDate.trim().ifEmpty { null },
+            ))
+        }
+        MetadataField.PUBLISHER -> { m -> m.copy(publisher = publisher.trim().ifEmpty { null }) }
+        MetadataField.RIGHTS -> { m -> m.copy(rights = rights.trim().ifEmpty { null }) }
+        MetadataField.SUBJECTS -> { m -> m.copy(subjects = clean(subjects)) }
+        MetadataField.DESCRIPTION -> { m -> m.copy(description = description.trim().ifEmpty { null }) }
     }
 
     /**
@@ -133,13 +152,5 @@ data class MetadataForm(
             is List<*> -> value.map { if (it is String) it.trim() else it }.filter { it != "" }
             else -> value
         }
-
-        private fun change(
-            before: Any,
-            after: Any,
-            field: MetadataField,
-            apply: (BookMetadata) -> BookMetadata,
-        ): Pair<MetadataField, (BookMetadata) -> BookMetadata>? =
-            (field to apply).takeIf { normalized(before) != normalized(after) }
     }
 }
