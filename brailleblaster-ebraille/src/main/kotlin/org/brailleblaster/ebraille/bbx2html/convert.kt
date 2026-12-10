@@ -31,12 +31,18 @@ object BBX2HTML {
             <body></body>
             </html>
         """.trimIndent()
-    fun convertBbxToHtml(document: Document): org.jsoup.nodes.Document {
+    /**
+     * Converts one BBX volume to an eBraille content document. [title] (in braille) goes in the
+     * head and [language] (a BCP 47 tag) on the root element. Images come out as `img` elements
+     * that name their BBX source in [IMAGE_SOURCE_ATTRIBUTE]; the packager turns those into files.
+     */
+    fun convertBbxToHtml(document: Document, title: String? = null, language: String? = null): org.jsoup.nodes.Document {
         val bbxRoot = requireNotNull(document.rootElement) { "BBX document must have a root element" }
         require(bbxRoot.namespaceURI == BB_NS && bbxRoot.localName == "bbdoc") { "Document must be a BBX document." }
         val template = javaClass.getResourceAsStream("/org/brailleblaster/ebraille/document_template.html")?.bufferedReader(Charsets.UTF_8)?.readText() ?: FALLBACK_TEMPLATE
         val htmlDoc = Jsoup.parse(template)
-        htmlDoc.head().appendChildren(bbxRoot.getFirstChildElement("head", BB_NS)?.processHead() ?: listOf())
+        title?.let { htmlDoc.title(it) }
+        language?.let { htmlDoc.selectFirst("html")?.attr("lang", it)?.attr("xml:lang", it) }
         htmlDoc.body().appendChildren(bbxRoot.childElements.filter { BBX.SECTION.ROOT.isA(it) }.flatMap { it.processChildren() })
         return htmlDoc
     }
@@ -45,15 +51,13 @@ object BBX2HTML {
 internal val Element.style: String?
     get() = getAttributeValue(UTDElements.UTD_STYLE_ATTRIB)
 
-@Suppress("UnusedReceiverParameter")
-private fun Element.processHead(): Collection<Node> = listOf()
-
 internal fun Element.processChildren(): Collection<Node> = childElements.flatMap {
     when(BBX.getTypeOrNull(it)) {
         BBX.SECTION -> it.processSection()
         BBX.CONTAINER -> it.processContainer()
         BBX.BLOCK -> it.processBlock()
-        else -> it.processChildren()
+        // An image outside any block: the image, then its description as a paragraph
+        else -> if (BBX.SPAN.IMAGE.isA(it)) listOfNotNull(it.imageElement()) + it.processParagraph() else it.processChildren()
     }
 }
 

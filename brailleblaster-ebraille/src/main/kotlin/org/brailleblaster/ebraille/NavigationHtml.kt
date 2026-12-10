@@ -26,6 +26,8 @@ private val HEADINGS_LEVEL_MAP = mapOf("h1" to 0, "h2" to 1, "h3" to 2, "h4" to 
 
 private val ID_RANGE = 0..Long.MAX_VALUE
 
+private const val PAGE_BREAKS = """span[role="doc-pagebreak"]"""
+
 private class IdGenerator {
     private val generatorMap = mutableMapOf<String, Iterator<Long>>()
     fun nextId(path: String): Long = generatorMap.getOrPut(path) { ID_RANGE.iterator() }.next()
@@ -41,14 +43,18 @@ object NavigationHtml {
             <body></body>
             </html>
         """.trimIndent()
-    fun createNavigationHtml(docs: Iterable<XHtmlItem>, title: String, translationEngine: ITranslationEngine): Document {
+    fun createNavigationHtml(docs: Iterable<XHtmlItem>, title: String, translationEngine: ITranslationEngine, language: String? = null): Document {
         val titleBrl: String = translateToBraille(title, translationEngine)
         val template = javaClass.getResourceAsStream("/org/brailleblaster/ebraille/index_template.html")?.bufferedReader(Charsets.UTF_8)?.readText() ?: FALLBACK_TEMPLATE
         val html = Jsoup.parse(template)
         html.title(title)
+        language?.let { html.selectFirst("html")?.attr("lang", it)?.attr("xml:lang", it) }
         html.body().appendChild(Element("h1").appendText(titleBrl))
         html.body().appendChild(createHeadingsList(docs, headingBrl = translateToBraille("Table of contents", translationEngine)))
-        html.body().appendChild(createPageList(docs, headingBrl = translateToBraille("List of pages", translationEngine)))
+        // A navigation list may not be empty, so a book without print pages has no page list
+        if (docs.any { it.document.selectFirst(PAGE_BREAKS) != null }) {
+            html.body().appendChild(createPageList(docs, headingBrl = translateToBraille("List of pages", translationEngine)))
+        }
         return html
     }
     private fun createHeadingsList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠞⠁⠼ ⠷ ⠒⠞⠢⠞⠎"): Element = Element("nav").attr("role", "doc-toc").attr("aria-label", "Contents").attr("epub:type", "toc").appendChild(Element("h2").appendText(headingBrl)).apply {
@@ -63,12 +69,13 @@ object NavigationHtml {
     }
     private fun createPageList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠇⠊⠌ ⠷ ⠏⠁⠛⠑⠎"): Element = Element("nav").attr("role", "doc-pagelist").attr("epub:type", "page-list").attr("aria-label", "Page list").attr("hidden", "").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()
-        val pages = docs.flatMap { doc -> doc.document.select("""span[role="doc-pagebreak"]""").map {
+        val pages = docs.flatMap { doc -> doc.document.select(PAGE_BREAKS).map {
             if (it.id().isEmpty()) {
                 it.id("page_${idGenerator.nextId(doc.path)}")
             }
             ListItem(level = 0, element = ElementRef(doc.path, it))
         } }
-        appendChild(pages.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text())))}))
+        // eBraille 1.0 §8.3.2: the print page number goes in the title attribute, the link text is the braille page number
+        appendChild(pages.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").attr("title", it.element.element.attr("aria-label")).appendText(it.element.element.text())))}))
     }
 }

@@ -29,6 +29,7 @@ internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.
     BBX.CONTAINER.LIST -> listOf(processList())
     BBX.CONTAINER.TABLETN -> listOf()
     BBX.CONTAINER.TABLE -> processTable()
+    BBX.CONTAINER.IMAGE -> listOf(processImageGroup())
     else -> processChildren()
 }
 
@@ -39,6 +40,10 @@ private fun Element.processBox(): org.jsoup.nodes.Element {
     }
     return org.jsoup.nodes.Element("div").addClass(cssClass).attr("type", boxSymbol).appendChildren(processChildren())
 }
+
+/** An image group: its image, when it has one of its own, then its description and caption. */
+private fun Element.processImageGroup(): org.jsoup.nodes.Element =
+    org.jsoup.nodes.Element("figure").appendChildren(listOfNotNull(imageElement()) + processChildren())
 
 private fun Element.processList(): org.jsoup.nodes.Element =
     childElements.filter { BBX.BLOCK.LIST_ITEM.isA(it) }
