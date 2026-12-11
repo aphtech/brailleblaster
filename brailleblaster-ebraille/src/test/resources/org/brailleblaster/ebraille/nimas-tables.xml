@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dtbook version="2005-3" xml:lang="en-US" xmlns="http://www.daisy.org/z3986/2005/dtbook/">
+<head>
+<meta name="dc:Title" content="Tables"/>
+<meta name="dc:Identifier" content="tables-fixture"/>
+<meta name="dc:Language" content="en-US"/>
+</head>
+<book>
+<frontmatter><doctitle>Tables</doctitle></frontmatter>
+<bodymatter>
+<level1>
+<h1>Tables</h1>
+<p>Before one.</p>
+<!-- Caption with formatting, one header row, a row header cell in the body -->
+<table>
+<caption>Table 1 Effect of <em>Salt</em> on <strong>Water</strong></caption>
+<thead><tr><th>Solute</th><th>Freezing point</th></tr></thead>
+<tbody>
+<tr><th>None</th><td>0</td></tr>
+<tr><th>Salt</th><td>minus 2</td></tr>
+</tbody>
+</table>
+<p>Before two.</p>
+<!-- No caption, two header rows with spans, a body cell spanning rows -->
+<table>
+<thead>
+<tr><th rowspan="2">Element</th><th colspan="2">Mass</th></tr>
+<tr><th>Low</th><th>High</th></tr>
+</thead>
+<tbody>
+<tr><td rowspan="2">Iron</td><td>1</td><td>2</td></tr>
+<tr><td>3</td><td>4</td></tr>
+</tbody>
+</table>
+<!-- No header section at all -->
+<table>
+<caption>Table 3 Plain rows</caption>
+<tr><td>Red</td><td>Blue</td></tr>
+<tr><td>Green</td><td>Gold</td></tr>
+</table>
+<!-- Header, footer and body sections -->
+<table>
+<caption>Table 4 Sections</caption>
+<thead><tr><th>Name</th><th>Count</th></tr></thead>
+<tfoot><tr><td>Total</td><td>9</td></tr></tfoot>
+<tbody>
+<tr><td>Cats</td><td>4</td></tr>
+<tr><td>Dogs</td><td>5</td></tr>
+</tbody>
+</table>
+<!-- One row, one column: a table holding only a picture -->
+<table>
+<caption>Table 5 Picture</caption>
+<tbody><tr><td><img id="pic5" src="images/table5.jpg" alt=""/></td></tr></tbody>
+</table>
+<!-- One row -->
+<table>
+<caption>Table 6 One row</caption>
+<tbody><tr><td>North</td><td>South</td><td>East</td></tr></tbody>
+</table>
+<!-- One column, with a header -->
+<table>
+<caption>Table 7 One column</caption>
+<thead><tr><th>Planets</th></tr></thead>
+<tbody><tr><td>Mars</td></tr><tr><td>Venus</td></tr></tbody>
+</table>
+<list type="ul">
+<li>Item before.</li>
+<li>Item with a table
+<table>
+<caption>Table 8 In a list</caption>
+<thead><tr><th>Key</th><th>Value</th></tr></thead>
+<tbody><tr><td>One</td><td>Two</td></tr></tbody>
+</table>
+</li>
+</list>
+<p>After all.</p>
+</level1>
+</bodymatter>
+</book>
+</dtbook>
