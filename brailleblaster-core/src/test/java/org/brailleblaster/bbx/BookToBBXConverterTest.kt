@@ -1861,6 +1861,83 @@ class BookToBBXConverterTest {
     }
 
     @Test
+    fun tableHeaderCellsAndSpansAreKept() {
+        convertAndAssertFirst(
+            "<table>"
+                + "<thead><tr><th rowspan='2'>Element</th><th colspan='2'>Mass</th></tr>"
+                + "<tr><th>Low</th><th>High</th></tr></thead>"
+                + "<tbody><tr><th>Iron</th><td>1</td><td>2</td></tr></tbody>"
+                + "</table>"
+        )
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.HEAD)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "th").hasAttribute("rowspan", "2") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "th").hasAttribute("colspan", "2") }
+                    .noNextChild()
+            }.nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.HEAD)
+            }.nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "th").hasText("Iron") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "td") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL) }
+                    .noNextChild()
+            }.noNextChild()
+    }
+
+    @Test
+    fun tableOfOneCellStaysATable() {
+        convertAndAssertFirst("<table><caption>Table 5</caption><tbody><tr><td>only</td></tr></tbody></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { caption -> caption.isContainer(BBX.CONTAINER.CAPTION).onlyChildIs().isBlock(BBX.BLOCK.DEFAULT).hasText("Table 5") }
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("only") }
+                    .noNextChild()
+            }.noNextChild()
+    }
+
+    @Test
+    fun tableCellKeepsItsImage() {
+        convertAndAssertFirst(
+            "<table><tr><td>Map</td><td><p><img src='map.jpg' alt=''/></p></td></tr>"
+                + "<tr><td>Key</td><td>Text</td></tr></table>"
+        )
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Map") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).onlyChildIs().isSpan(BBX.SPAN.IMAGE).hasAttributeBB(BBX.SPAN.IMAGE.ATTRIB_SOURCE, "map.jpg") }
+                    .noNextChild()
+            }.nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL) }
+            .noNextChild()
+    }
+
+    @Test
+    fun tableOfOneRowStaysATable() {
+        convertAndAssertFirst("<table><tr><td>North</td><td>South</td><td>East</td></tr></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("North") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("South") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("East") }
+                    .noNextChild()
+            }.noNextChild()
+    }
+
+    @Test
+    fun tableOfOneColumnStaysATable() {
+        convertAndAssertFirst("<table><thead><tr><th>Planets</th></tr></thead><tbody><tr><td>Mars</td></tr><tr><td>Venus</td></tr></tbody></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.HEAD).onlyChildIs().isBlock(BBX.BLOCK.TABLE_CELL).hasText("Planets") }
+            .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL).onlyChildIs().hasText("Mars") }
+            .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL).onlyChildIs().hasText("Venus") }
+            .noNextChild()
+    }
+
+    @Test
     fun tableTest() {
         convertAndAssertFirst(
             "<table>"
@@ -2097,6 +2174,7 @@ class BookToBBXConverterTest {
                     .nextChildIs { childAssert2 ->
                         childAssert2
                             .isBlock(BBX.BLOCK.TABLE_CELL)
+                            .nextChildIs { it.isSpan(BBX.SPAN.IMAGE).hasAttributeBB(BBX.SPAN.IMAGE.ATTRIB_SOURCE, "test.jpg") }
                             .nextChildIsText("paragraph 1 paragraph 2")
                             .noNextChild()
                     }.noNextChild()
@@ -2140,9 +2218,12 @@ class BookToBBXConverterTest {
                 rowAssert
                     .isContainerTableRowType(BBX.TableRowType.NORMAL)
                     .nextChildIs { cellAssert ->
+                        // The cell keeps its image, as a span: it is not made a container
                         cellAssert
                             .isBlock(BBX.BLOCK.TABLE_CELL)
-                            .noNextChild()
+                            .onlyChildIs()
+                            .isSpan(BBX.SPAN.IMAGE)
+                            .hasAttributeBB(BBX.SPAN.IMAGE.ATTRIB_SOURCE, "test.jpg")
                     }.nextChildIs { cellAssert ->
                         cellAssert
                             .isBlock(BBX.BLOCK.TABLE_CELL)
@@ -2152,46 +2233,39 @@ class BookToBBXConverterTest {
             }.noNextChild()
     }
 
+    /** A table of one cell is kept as a table, and its cell's list is flattened like any other cell's. */
     @Test
-    fun tableNonWithListAndText() {
-        convertAndAssert(
+    fun tableOfOneCellWithListAndText() {
+        convertAndAssertFirst(
             "<table><tr>"
                 + "<td>test <list><li>words</li></list></td>"
                 + "</tr></table>"
         )
-            .nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("test")
-            }.nextChildIs { childAssert ->
-                childAssert
-                    .isContainerListType(BBX.ListType.NORMAL)
-                    .nextChildIs { childAssert2 ->
-                        childAssert2
-                            .isBlock(BBX.BLOCK.LIST_ITEM)
-                            .hasStyle("L1-3")
-                            .hasText("words")
-                    }.noNextChild()
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("test  words") }
+                    .noNextChild()
             }.noNextChild()
     }
 
+    /** A table of one row keeps its empty cell, so the other cells stay in their columns. */
     @Test
-    fun tableNonWithEmptyTableCell() {
-        convertAndAssert(
+    fun tableOfOneRowWithEmptyTableCell() {
+        convertAndAssertFirst(
             "<table><tbody><tr>"
                 + "<td>before</td>"
                 + "<td/>"
                 + "<td>after</td>"
                 + "</tr></tbody></table>"
         )
-            .nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("before")
-            }.nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("after")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("before") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).noNextChild() }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("after") }
+                    .noNextChild()
             }.noNextChild()
     }
 

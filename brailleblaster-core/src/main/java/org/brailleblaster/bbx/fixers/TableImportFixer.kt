@@ -72,7 +72,9 @@ class TableImportFixer : AbstractFixer() {
             }
             false
         }
-        if (detectTableTypeUntranslated(table) == TableTypes.NONTABLE) {
+        // A table of one row or one column is still a table in print: it stays one, and the braille
+        // formatter lays it out as a listed table
+        if (!isSingleRowOrColumn(table) && detectTableTypeUntranslated(table) == TableTypes.NONTABLE) {
             log.trace("Table is too big, stripping table elements")
             try {
                 stripTable(table)
@@ -90,6 +92,17 @@ class TableImportFixer : AbstractFixer() {
 
     companion object {
         private val log = LoggerFactory.getLogger(TableImportFixer::class.java)
+
+        /** Whether [table] has cells, all in one row or all in one column. */
+        internal fun isSingleRowOrColumn(table: Element): Boolean {
+            val cellsPerRow = table.childElements.filter { BBX.CONTAINER.TABLE_ROW.isA(it) }
+                .map { row -> row.childElements.count { isCell(it) } }
+                .filter { it > 0 }
+            return cellsPerRow.isNotEmpty() && (cellsPerRow.size == 1 || cellsPerRow.all { it == 1 })
+        }
+
+        private fun isCell(element: Element): Boolean = BBX.BLOCK.TABLE_CELL.isA(element) ||
+                (BBX._ATTRIB_FIXER_TODO.has(element) && BBX._ATTRIB_FIXER_TODO[element] == BBX.FixerTodo.TABLE_CELL_REAL)
 
         /**
          * Detect table type when given table has no braille, without changing the
@@ -158,7 +171,8 @@ class TableImportFixer : AbstractFixer() {
         }
 
         private fun doUnwrap(curElement: Element) {
-            if (BBX.INLINE.isA(curElement)) {
+            // An image has no children, so it would be removed below: keep it in the cell
+            if (BBX.INLINE.isA(curElement) || BBX.SPAN.IMAGE.isA(curElement)) {
                 return
             }
             if (BBX._ATTRIB_FIXER_TODO.has(curElement)
