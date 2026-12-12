@@ -105,17 +105,74 @@ class BookToBBXConverterTest {
     }
 
     @Test
-    fun sidebar_removed_issue5265() {
-        convertAndAssert("<sidebar><p>test</p><p>test2</p></sidebar>")
-            .nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("test")
-            }.nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("test2")
-            }.noNextChild()
+    fun sidebarIsABox() {
+        convertAndAssertFirst("<sidebar><p>test</p><p>test2</p></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("test") }
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("test2") }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarInASidebarIsABoxInAFullBox() {
+        convertAndAssertFirst("<sidebar><p>outer</p><sidebar><p>inner</p></sidebar></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Full Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("outer") }
+            .nextChildIs { inner ->
+                inner.isContainer(BBX.CONTAINER.BOX).hasOverrideStyle("Box")
+                    .onlyChildIs().isBlockDefaultStyle("Body Text").hasText("inner")
+            }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarThreeDeepJoinsTheBoxItIsIn() {
+        convertAndAssertFirst("<sidebar><sidebar><p>middle</p><sidebar><p>deepest</p></sidebar></sidebar></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Full Box")
+            .onlyChildIs()
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("middle") }
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("deepest") }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarInATableCellHasNoBox() {
+        convertAndAssertFirst("<table><tr><td><sidebar><p>note</p></sidebar></td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).onlyChildIsText("note") }
+            }
+    }
+
+    @Test
+    fun sidebarWithNoTextHasNoBox() {
+        convertAndAssertFirst("<sidebar><imggroup><img src=\"a.jpg\" alt=\"\"/></imggroup></sidebar>")
+            .isContainer(BBX.CONTAINER.IMAGE)
+    }
+
+    @Test
+    fun sidebarHoldingOnlyASidebarWithNoTextIsABox() {
+        convertAndAssertFirst("<sidebar><p>outer</p><sidebar><imggroup><img src=\"a.jpg\" alt=\"\"/></imggroup></sidebar></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("outer") }
+            .nextChildIs { it.isContainer(BBX.CONTAINER.IMAGE) }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarInAListItemComesOutOfTheList() {
+        convertAndAssert("<list><li>one<sidebar><p>aside</p></sidebar></li><li>two</li></list>")
+            .nextChildIs { it.isContainerListType(BBX.ListType.NORMAL) }
+            .nextChildIs { it.isContainer(BBX.CONTAINER.BOX).hasOverrideStyle("Box") }
+            .nextChildIs { it.isContainerListType(BBX.ListType.NORMAL) }
+            .noNextChild()
     }
 
     // --------------------- Complicated lists -----------------------

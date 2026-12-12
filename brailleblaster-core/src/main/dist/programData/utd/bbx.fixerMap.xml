@@ -109,13 +109,11 @@
 		/>
 	</entry>
 	
-	<!-- Issue #5265: Remove sidebar styles from publisher -->
+	<!-- Sidebars are boxes; they nest one deep, and a table cell can't hold one -->
 	<entry>
-		<matcher type="org.brailleblaster.bbx.utd.BBXElementMatcher"
-				 containerType="BOX"
-		/>
-		<fixer type="org.brailleblaster.bbx.fixers.UnwrappingImportFixer"
-			   comment="Remove publisher sidebars"
+		<matcher type="org.brailleblaster.bbx.fixers.SidebarImportFixer$UnstyledBoxMatcher" />
+		<fixer type="org.brailleblaster.bbx.fixers.SidebarImportFixer"
+			   comment="Sidebars: box lines"
 		/>
 	</entry>
 	
