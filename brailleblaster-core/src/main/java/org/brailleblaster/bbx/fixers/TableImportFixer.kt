@@ -24,6 +24,7 @@ import org.brailleblaster.bbx.BBX
 import org.brailleblaster.bbx.fixers2.ImportFixerCommon
 import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.utd.exceptions.UTDInterruption
+import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.internal.xml.XMLHandler
 import org.brailleblaster.utd.utils.TableUtils
 import org.brailleblaster.utd.utils.TableUtils.TableTypes
@@ -154,6 +155,7 @@ class TableImportFixer : AbstractFixer() {
          *
          */
         fun stripUnusedCellElements(bbxTable: Element) {
+            movePageNumsBeforeTable(bbxTable)
             for (curRow in bbxTable.childElements) {
                 if (BBX.CONTAINER.TABLE_ROW.isA(curRow)) {
                     for (curCell in curRow.childElements.filter {
@@ -168,6 +170,23 @@ class TableImportFixer : AbstractFixer() {
                     }
                 }
             }
+        }
+
+        /**
+         * A print page that starts inside a table: flattening the cell would turn its page number into
+         * cell text ("R43Lithium"), and the braille formatter can't place a page change inside a table.
+         * Each one becomes a page number block before the table, in order.
+         */
+        private fun movePageNumsBeforeTable(bbxTable: Element) {
+            val parent = bbxTable.parent ?: return
+            FastXPath.descendant(bbxTable).filterIsInstance<Element>()
+                .filter { BBX.SPAN.PAGE_NUM.isA(it) || BBX.BLOCK.PAGE_NUM.isA(it) }
+                .toList()
+                .forEach { pageNum ->
+                    pageNum.detach()
+                    if (BBX.SPAN.PAGE_NUM.isA(pageNum)) BBX.transform(pageNum, BBX.BLOCK.PAGE_NUM)
+                    parent.insertChild(pageNum, parent.indexOf(bbxTable))
+                }
         }
 
         private fun doUnwrap(curElement: Element) {

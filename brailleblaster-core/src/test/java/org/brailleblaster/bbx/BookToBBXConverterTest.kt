@@ -1938,6 +1938,33 @@ class BookToBBXConverterTest {
     }
 
     @Test
+    fun pageNumbersInCellsGoBeforeTheTable() {
+        convertAndAssert(
+            "<table>"
+                + "<tr><td>Lead</td><td>Pb</td></tr>"
+                + "<tr><td><p><pagenum id=\"pR43\" page=\"normal\">R43</pagenum>Lithium</p></td><td>Li</td></tr>"
+                + "<tr><td><p><pagenum id=\"pR44\" page=\"normal\">R44</pagenum></p>Sodium</td><td>Na</td></tr>"
+                + "</table>"
+        )
+            .nextChildIs { it.isBlock(BBX.BLOCK.PAGE_NUM).hasText("R43") }
+            .nextChildIs { it.isBlock(BBX.BLOCK.PAGE_NUM).hasText("R44") }
+            .nextChildIs { table ->
+                table.isContainer(BBX.CONTAINER.TABLE)
+                    .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL) }
+                    .nextChildIs { row ->
+                        row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                            .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Lithium") }
+                            .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Li") }
+                    }
+                    .nextChildIs { row ->
+                        row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                            .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Sodium") }
+                    }
+            }
+            .noNextChild()
+    }
+
+    @Test
     fun tableTest() {
         convertAndAssertFirst(
             "<table>"
