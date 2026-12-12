@@ -37,6 +37,26 @@ class BBX2HTMLImageTest {
     private fun image(source: String) = BBX.SPAN.IMAGE.create().apply { BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(this, source) }
 
     @Test
+    fun imagesWithoutDescriptionOrAltTextAreCounted() {
+        val described = BBX.CONTAINER.IMAGE.create().apply {
+            BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(this, "images/described.png")
+            appendChild(block(brl("A")))
+        }
+        val withAlt = BBX.CONTAINER.IMAGE.create().apply {
+            BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(this, "images/alt.png")
+            addAttribute(nu.xom.Attribute("alt", "A map"))
+        }
+        val bare = BBX.CONTAINER.IMAGE.create().apply { BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(this, "images/bare.png") }
+        val noSource = BBX.CONTAINER.IMAGE.create()
+        val doc = BBX.newDocument().apply {
+            rootElement.appendChild(BBX.SECTION.ROOT.create().apply {
+                listOf(described, withAlt, bare, noSource, block(image("images/inline.png"))).forEach { appendChild(it) }
+            })
+        }
+        assertEquals(undescribedImages(doc), 2, "the bare group and the inline image")
+    }
+
+    @Test
     fun imageGroupBecomesAFigure() {
         val group = BBX.CONTAINER.IMAGE.create().apply {
             BBX.SPAN.IMAGE.ATTRIB_SOURCE.set(this, "images/map.png")

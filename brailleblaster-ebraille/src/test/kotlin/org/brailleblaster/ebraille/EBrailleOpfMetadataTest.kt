@@ -54,6 +54,19 @@ class EBrailleOpfMetadataTest {
     }
 
     @Test
+    fun undescribedImagesInACompleteTranscriptionAreAWarning() {
+        val problems = EBrailleOpfMetadata.problems(complete, table, undescribedImages = 3)
+        assertEquals(problems.map { it.field to it.severity }, listOf("completeTranscription" to Severity.WARNING))
+        assertTrue(problems.single().message.startsWith("3 images have no description"), problems.single().message)
+    }
+
+    @Test
+    fun undescribedImagesInAnIncompleteTranscriptionAreFine() {
+        val incomplete = EBrailleMetadata(completeTranscription = false, producers = listOf("APH")).applyTo(complete)
+        assertEquals(EBrailleOpfMetadata.problems(incomplete, table, undescribedImages = 3), emptyList<Any>())
+    }
+
+    @Test
     fun missingValuesAreErrors() {
         val fields = EBrailleOpfMetadata.problems(BookMetadata(identifier = "urn:uuid:1"), "nemeth.ctb")
             .filter { it.severity == Severity.ERROR }.map { it.field }.toSet()
