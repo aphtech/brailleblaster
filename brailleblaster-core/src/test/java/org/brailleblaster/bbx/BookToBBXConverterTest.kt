@@ -166,6 +166,45 @@ class BookToBBXConverterTest {
             .noNextChild()
     }
 
+    private fun XMLElementAssert.isTranscribersNote(text: String) = isBlockWithOverrideStyle("7-5")
+        .onlyChildIs().isInlineEmphasis(EmphasisType.TRANS_NOTE).onlyChildIsText(text)
+
+    @Test
+    fun optionalProdnoteInAnImageIsATranscribersNoteAfterIt() {
+        convertAndAssert(
+            "<imggroup><img src=\"a.jpg\" alt=\"\"/><caption>A chemist in a lab.</caption>"
+                + "<prodnote render=\"optional\">Image is spanning on 2 Pages</prodnote></imggroup>"
+        )
+            .nextChildIs { image ->
+                image.isContainer(BBX.CONTAINER.IMAGE)
+                    .nextChildIs { it.isContainer(BBX.CONTAINER.CAPTION).onlyChildIs().hasText("A chemist in a lab.") }
+                    .noNextChild()
+            }
+            .nextChildIs { it.isTranscribersNote("Image is spanning on 2 Pages") }
+            .noNextChild()
+    }
+
+    @Test
+    fun optionalProdnoteIsATranscribersNoteInPlace() {
+        convertAndAssert("<p>before</p><prodnote render=\"optional\"><p>one</p><p>two</p></prodnote><p>after</p>")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("before") }
+            .nextChildIs { it.isTranscribersNote("one") }
+            .nextChildIs { it.isTranscribersNote("two") }
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("after") }
+            .noNextChild()
+    }
+
+    @Test
+    fun requiredProdnoteInAnImageIsItsDescription() {
+        convertAndAssert("<imggroup><img src=\"a.jpg\" alt=\"\"/><prodnote>A beaker of water.</prodnote></imggroup>")
+            .nextChildIs { image ->
+                image.isContainer(BBX.CONTAINER.IMAGE)
+                    .nextChildIs { note -> note.isContainer(BBX.CONTAINER.PRODNOTE).onlyChildIs().hasText("A beaker of water.") }
+                    .noNextChild()
+            }
+            .noNextChild()
+    }
+
     @Test
     fun sidebarInAListItemComesOutOfTheList() {
         convertAndAssert("<list><li>one<sidebar><p>aside</p></sidebar></li><li>two</li></list>")

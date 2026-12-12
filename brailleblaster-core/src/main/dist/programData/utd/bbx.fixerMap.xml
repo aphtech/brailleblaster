@@ -330,6 +330,14 @@
 		/>
 	</entry>
 	
+	<!-- Order: after floating text is in blocks, so each block of a note becomes one transcriber's note -->
+	<entry>
+		<matcher type="org.brailleblaster.bbx.fixers.OptionalProdnoteImportFixer$Matcher" />
+		<fixer type="org.brailleblaster.bbx.fixers.OptionalProdnoteImportFixer"
+			   comment="Optional production notes: transcriber's notes"
+		/>
+	</entry>
+
 	<!-- 
 	note: following 2 must be after floating elements are converted into blocks.
 	as below matchers detect multiple blocks
