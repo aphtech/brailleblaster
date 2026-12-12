@@ -78,6 +78,7 @@ private fun Element.processEmphasis(): org.jsoup.nodes.Node = when(getAttributeV
     "TRANS_3" -> org.jsoup.nodes.Element("em").attr("class", "trans3")
     "TRANS_4" -> org.jsoup.nodes.Element("em").attr("class", "trans4")
     "TRANS_5" -> org.jsoup.nodes.Element("em").attr("class", "trans5")
+    "TRANS_NOTE" -> org.jsoup.nodes.Element("span").attr("class", TRANSCRIBER_NOTE)
     else -> org.jsoup.nodes.Element("em")
 }.appendChildren(childNodes.flatMap { it.processContent() })
 

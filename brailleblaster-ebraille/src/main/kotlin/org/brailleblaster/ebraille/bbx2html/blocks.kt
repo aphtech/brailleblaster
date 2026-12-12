@@ -18,6 +18,7 @@ package org.brailleblaster.ebraille.bbx2html
 import nu.xom.Element
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.asciiToEbraille
+import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
 import org.brailleblaster.utils.xom.childNodes
 
@@ -70,7 +71,17 @@ private fun Element.printHeadingLevel(): Int? {
     }.coerceAtMost(6)
 }
 
-private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printHeadingLevel()?.let { processParagraph(tag = "h$it") } ?: when (style) {
+// The class the eBraille tagging best practices reserve for a transcriber's note, on a span or a div
+internal const val TRANSCRIBER_NOTE = "transcriber-note"
+
+/** The one emphasis this block holds, when it is a transcriber's note: a block that is a note all through. */
+private fun Element.onlyTranscriberNote(): Element? = childElements.singleOrNull()
+    ?.takeIf { childNodes.all { it is Element || it.value.isBlank() } && BBX.INLINE.EMPHASIS.isA(it) }
+    ?.takeIf { it.getAttributeValue("emphasis", BB_NS) == "TRANS_NOTE" }
+
+private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printHeadingLevel()?.let { processParagraph(tag = "h$it") }
+    ?: onlyTranscriberNote()?.let { note -> note.processParagraph(tag = "div", attributes = mapOf("class" to TRANSCRIBER_NOTE)) }
+    ?: when (style) {
     "Centered Heading" -> processParagraph(tag = "h1")
     "Cell 5 Heading" -> processParagraph(tag = "h2")
     "Cell 7 Heading" -> processParagraph(tag = "h3")
