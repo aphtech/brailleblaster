@@ -1,0 +1,7 @@
+# Print bullets that liblouis has no rule for. Without one it spells out
+# the Unicode name in a transcriber's note: "black right-pointing small
+# triangle". UEB writes them as the bullet, dots 456-256.
+# U+25B8 black right-pointing small triangle
+sign \x25b8 456-256
+# U+25BA black right-pointing pointer
+sign \x25ba 456-256

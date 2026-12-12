@@ -2321,6 +2321,9 @@ class PageBuilder {
      */
     fun insertEndSeparatorLine(sepString: String): Element {
         if (keepWithNextList.isNotEmpty() && "formatting" == keepWithNextList.last().brl.getAttributeValue("type")) keepWithNextList.clear()
+        // The bottom line closes the box: what it holds no longer keeps with what follows. Left in the list, a
+        // heading ending the box would later move to a new page without this line, which stays behind
+        if (!keepWithNext && !dontSplit) keepWithNextList.clear()
         val sepBrl = insertSeparatorLine(sepString, "")
         if (keepWithNext || dontSplit) {
             val newStyle = PBStyle(sepBrl)

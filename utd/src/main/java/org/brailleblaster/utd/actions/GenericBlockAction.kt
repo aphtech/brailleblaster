@@ -50,7 +50,10 @@ open class GenericBlockAction : GenericAction(), IBlockAction {
         val toTranslate = super.applyTo(node, context)
         var startIndex = 0
         try {
-            if (translatePassageRun(node, toTranslate, tableType, context)) return emptyList()
+            if (translatePassageRun(node, toTranslate, tableType, context)) {
+                ScriptLevels.apply(node, tableType, context)
+                return emptyList()
+            }
             for (i in toTranslate.indices) {
                 if (toTranslate[i].isTranslated) {
                     val subList = toTranslate.subList(startIndex, i)
@@ -64,6 +67,7 @@ open class GenericBlockAction : GenericAction(), IBlockAction {
                 val subList = toTranslate.subList(startIndex, toTranslate.size)
                 translateString(subList, tableType, context)
             }
+            ScriptLevels.apply(node, tableType, context)
         } catch (e: UTDTranslateException) {
             //Don't keep wrapping the exception otherwise it will bubble up to the root level
             throw e

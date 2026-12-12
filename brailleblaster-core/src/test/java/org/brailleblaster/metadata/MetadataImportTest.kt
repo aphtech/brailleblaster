@@ -76,6 +76,24 @@ class MetadataImportTest {
     }
 
     @Test
+    fun isbnFromDtbookSourceMetas() {
+        // The head of a NIMAS chemistry textbook: its ISBNs are dc:Source values, not identifiers
+        val meta = MetadataImport.fromHeadMetas(parse(
+            """<dtbook><head>
+              <meta name="dc:Title" content="Chemistry"/>
+              <meta name="dc:Creator" content="Antony C. Wilbraham"/>
+              <meta name="dc:Creator" content="Dennis D. Staley"/>
+              <meta name="dc:Publisher" content="Pearson Education"/>
+              <meta name="dc:Date" content="2012-05-28"/>
+              <meta name="dc:Source" scheme="ISBN" content="0132525763"/>
+              <meta name="dc:Source" scheme="ISBN" content="9780132525763"/>
+            </head></dtbook>"""
+        ))
+        assertEquals(meta.source, SourceInfo(isbn = "9780132525763", publisher = "Pearson Education", date = "2012-05-28"))
+        assertEquals(meta.creators.size, 2)
+    }
+
+    @Test
     fun isbnFoundAmongSeveralIdentifiers() {
         val meta = MetadataImport.fromHeadMetas(parse(
             """<dtbook><head><meta name="dc:Identifier" content="C00000"/><meta name="dc:Identifier" content="ISBN 0-306-40615-2"/></head></dtbook>"""

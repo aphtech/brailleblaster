@@ -97,9 +97,12 @@ object MetadataImport {
         flat.childElements.filter { isPlaceholder(it.value) }.forEach { it.detach() }
         val read = MetadataOpf.read(flat) { PLACEHOLDER_ID }
         val identifiers = listOf(read.identifier) + read.extra.filter { it.property == "dc:identifier" }.map { it.value }
+        // A DTBook head names the print book's ISBNs as plain dc:Source values (scheme="ISBN"), often both forms
+        val sources = read.extra.filter { it.property == "dc:source" }.map { it.value }
+        val isbns = (identifiers + sources).mapNotNull { Isbn.normalize(it) }
         val dates = read.extra.filter { it.property == "dc:date" }.map { it.value }
         val source = SourceInfo(
-            isbn = identifiers.firstNotNullOfOrNull { Isbn.normalize(it) } ?: read.source.isbn,
+            isbn = (isbns.firstOrNull { it.length == 13 } ?: isbns.firstOrNull()) ?: read.source.isbn,
             publisher = read.publisher ?: read.source.publisher,
             date = (listOfNotNull(read.date) + dates).firstOrNull { BookMetadata.isW3cDate(it) } ?: read.source.date,
         )

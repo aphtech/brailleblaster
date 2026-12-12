@@ -582,6 +582,14 @@
 	</entry>
 	<entry>
 		<matcher type="org.brailleblaster.utd.matchers.NodeNameMatcher"
+				 nodeName="sub"
+		/>
+		<parser type="org.brailleblaster.bbx.parsers.BBXImportParser" 
+				spanType="SUBSCRIPT"
+		/>
+	</entry>
+	<entry>
+		<matcher type="org.brailleblaster.utd.matchers.NodeNameMatcher"
 				 nodeName="pagenum"
 		/>
 		<parser type="org.brailleblaster.bbx.parsers.BBXImportParser" 

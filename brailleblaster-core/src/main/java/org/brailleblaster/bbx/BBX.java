@@ -1222,6 +1222,7 @@ public static final @NonNull BlockElement BLOCK = new BlockElement();
         }
 
         public final SpanSubType SUPERSCRIPT = new SpanSubType(this, "SUPERSCRIPT");
+        public final SpanSubType SUBSCRIPT = new SpanSubType(this, "SUBSCRIPT");
         public final SpanSubType POEM_LINE_NUMBER = new SpanSubType(this, "POEM_LINE_NUMBER");
         public final SpanSubType PROSE_LINE_NUMBER = new SpanSubType(this, "PROSE_LINE_NUMBER");
         public final SpanSubType DEFINITION_TERM = new SpanSubType(this, "DEFINITION_TERM") {
@@ -1255,7 +1256,7 @@ public static final @NonNull BlockElement BLOCK = new BlockElement();
 
         private SpanElement() {
             super("SPAN", true);
-            subTypes = List.of(IMAGE, PAGE_NUM, SUPERSCRIPT, POEM_LINE_NUMBER, PROSE_LINE_NUMBER,
+            subTypes = List.of(IMAGE, PAGE_NUM, SUPERSCRIPT, SUBSCRIPT, POEM_LINE_NUMBER, PROSE_LINE_NUMBER,
                     DEFINITION_TERM, TAB, FALLBACK, NOTEREF, GUIDEWORD, OTHER);
         }
 
