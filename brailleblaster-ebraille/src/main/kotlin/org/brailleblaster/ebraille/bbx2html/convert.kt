@@ -51,14 +51,15 @@ object BBX2HTML {
 internal val Element.style: String?
     get() = getAttributeValue(UTDElements.UTD_STYLE_ATTRIB)
 
-internal fun Element.processChildren(): Collection<Node> = childElements.flatMap {
-    when(BBX.getTypeOrNull(it)) {
-        BBX.SECTION -> it.processSection()
-        BBX.CONTAINER -> it.processContainer()
-        BBX.BLOCK -> it.processBlock()
-        // An image outside any block: the image, then its description as a paragraph
-        else -> if (BBX.SPAN.IMAGE.isA(it)) listOfNotNull(it.imageElement()) + it.processParagraph() else it.processChildren()
-    }
+internal fun Element.processChildren(): Collection<Node> = childElements.flatMap { it.processElement() }
+
+/** This element, written as one of a section's or container's children. */
+internal fun Element.processElement(): Collection<Node> = when (BBX.getTypeOrNull(this)) {
+    BBX.SECTION -> processSection()
+    BBX.CONTAINER -> processContainer()
+    BBX.BLOCK -> processBlock()
+    // An image outside any block: the image, then its description as a paragraph
+    else -> if (BBX.SPAN.IMAGE.isA(this)) listOfNotNull(imageElement()) + processParagraph() else processChildren()
 }
 
 private fun Element.processSection(): Collection<Node> = processChildren()
