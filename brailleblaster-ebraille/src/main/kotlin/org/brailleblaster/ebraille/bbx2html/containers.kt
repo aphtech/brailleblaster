@@ -200,7 +200,7 @@ private fun Iterable<Element>.processTableRows(headerCells: Boolean = false): Li
                 SPAN_ATTRIBUTES.forEach { name ->
                     c.getAttributeValue(name)?.trim()?.toIntOrNull()?.takeIf { it > 1 }?.let { attr(name, it.toString()) }
                 }
-            }.appendChildren(c.processContent())
+            }.appendChildren(c.processContent()).withSourceId(c)
         })
 }
 

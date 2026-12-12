@@ -41,7 +41,7 @@ internal fun Element.processPageNum(): org.jsoup.nodes.Element =
             val brl = getFirstChildElement("brl", UTD_NS)
             attr("aria-label", brl.getAttributeValue("printPage").orEmpty().ifEmpty { "-" })
             appendText(asciiToEbraille(brl.getAttributeValue("printPageBrl").orEmpty().ifEmpty { "\u2824" }))
-        }
+        }.withSourceId(this)
     }
 
 private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = when (style) {
