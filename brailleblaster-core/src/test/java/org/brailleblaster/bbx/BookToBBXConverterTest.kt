@@ -1965,6 +1965,32 @@ class BookToBBXConverterTest {
     }
 
     @Test
+    fun tableFootnoteKeepsItsLinkAndTarget() {
+        convertAndAssertFirst(
+            "<table>"
+                + "<tr><td>Nitric oxide<a href=\"#fn1\">*</a></td><td>NO</td></tr>"
+                + "<tr><td colspan=\"2\"><p id=\"fn1\">*Does not obey the octet rule</p></td></tr>"
+                + "</table>"
+        )
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { cell ->
+                        cell.isBlock(BBX.BLOCK.TABLE_CELL)
+                            .nextChildIsText("Nitric oxide")
+                            .nextChildIs { it.isSpan(BBX.SPAN.OTHER).hasAttribute("href", "#fn1").hasText("*") }
+                    }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("NO") }
+            }
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .onlyChildIs().isBlock(BBX.BLOCK.TABLE_CELL).hasAttribute("id", "fn1")
+                    .hasText("*Does not obey the octet rule")
+            }
+            .noNextChild()
+    }
+
+    @Test
     fun tableTest() {
         convertAndAssertFirst(
             "<table>"

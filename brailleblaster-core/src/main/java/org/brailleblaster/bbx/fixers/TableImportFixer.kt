@@ -165,7 +165,7 @@ class TableImportFixer : AbstractFixer() {
                         BBX.transform(curCell, BBX.BLOCK.TABLE_CELL)
                         BBX._ATTRIB_FIXER_TODO.assertAndDetach(BBX.FixerTodo.TABLE_CELL_REAL, curCell)
                         for (curCellChild in curCell.childElements) {
-                            doUnwrap(curCellChild)
+                            doUnwrap(curCellChild, curCell)
                         }
                     }
                 }
@@ -189,10 +189,25 @@ class TableImportFixer : AbstractFixer() {
                 }
         }
 
-        private fun doUnwrap(curElement: Element) {
-            // An image has no children, so it would be removed below: keep it in the cell
-            if (BBX.INLINE.isA(curElement) || BBX.SPAN.IMAGE.isA(curElement)) {
+        /** A link from the print book (`a href`), which import keeps as a span. */
+        private fun isLink(element: Element): Boolean =
+            BBX.SPAN.OTHER.isA(element) && BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(element).orElse(null) == "a" &&
+                element.getAttribute("href") != null
+
+        /**
+         * Flattens [curElement] into [cell]. An id on an element that goes moves to the cell, when the cell has
+         * none, so a link to it (a table footnote) still finds the cell.
+         */
+        private fun doUnwrap(curElement: Element, cell: Element) {
+            // An image has no children, so it would be removed below: keep it in the cell. A link keeps its target.
+            if (BBX.INLINE.isA(curElement) || BBX.SPAN.IMAGE.isA(curElement) || isLink(curElement)) {
                 return
+            }
+            curElement.getAttribute("id")?.let { id ->
+                if (cell.getAttribute("id") == null) {
+                    id.detach()
+                    cell.addAttribute(id)
+                }
             }
             if (BBX._ATTRIB_FIXER_TODO.has(curElement)
                 && BBX._ATTRIB_FIXER_TODO[curElement] == BBX.FixerTodo.LINE_BREAK
@@ -212,7 +227,7 @@ class TableImportFixer : AbstractFixer() {
                     nextNode
                 ) || BBX.CONTAINER.isA(nextNode))
             for (childElement in curElement.childElements) {
-                doUnwrap(childElement)
+                doUnwrap(childElement, cell)
             }
             val parent = curElement.parent
             val lastChild = curElement.childNodes.lastOrNull()
