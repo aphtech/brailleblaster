@@ -82,6 +82,17 @@
 			inlineType="EMPHASIS" />
 		<action type="org.brailleblaster.bbx.utd.BBXEmphasisAction" />
 	</entry>
+	<!-- Superscripts and subscripts: UEB level indicators are added to their braille -->
+	<entry>
+		<matcher type="org.brailleblaster.bbx.utd.BBXElementMatcher"
+			spanType="SUPERSCRIPT" />
+		<action type="org.brailleblaster.utd.actions.SuperscriptAction" />
+	</entry>
+	<entry>
+		<matcher type="org.brailleblaster.bbx.utd.BBXElementMatcher"
+			spanType="SUBSCRIPT" />
+		<action type="org.brailleblaster.utd.actions.SubscriptAction" />
+	</entry>
 	<!-- Generic CoreType's must be last so others can override -->
 	
 	<entry>

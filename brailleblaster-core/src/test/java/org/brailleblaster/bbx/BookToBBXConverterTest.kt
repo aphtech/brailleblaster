@@ -1965,6 +1965,33 @@ class BookToBBXConverterTest {
     }
 
     @Test
+    fun subscriptAndSuperscript() {
+        convertAndAssertFirst("<p>H<sub>2</sub>O and 10<sup>23</sup></p>")
+            .isBlock(BBX.BLOCK.DEFAULT)
+            .nextChildIsText("H")
+            .nextChildIs { it.isSpan(BBX.SPAN.SUBSCRIPT).hasText("2") }
+            .nextChildIsText("O and 10")
+            .nextChildIs { it.isSpan(BBX.SPAN.SUPERSCRIPT).hasText("23") }
+            .noNextChild()
+    }
+
+    @Test
+    fun subscriptAndSuperscriptStayInTableCells() {
+        convertAndAssertFirst("<table><tr><td>Hg<sub>2</sub><sup>2+</sup></td><td>Mercury(I) ion</td></tr><tr><td>a</td><td>b</td></tr></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { cell ->
+                        cell.isBlock(BBX.BLOCK.TABLE_CELL)
+                            .nextChildIsText("Hg")
+                            .nextChildIs { it.isSpan(BBX.SPAN.SUBSCRIPT).hasText("2") }
+                            .nextChildIs { it.isSpan(BBX.SPAN.SUPERSCRIPT).hasText("2+") }
+                            .noNextChild()
+                    }
+            }
+    }
+
+    @Test
     fun tableFootnoteKeepsItsLinkAndTarget() {
         convertAndAssertFirst(
             "<table>"

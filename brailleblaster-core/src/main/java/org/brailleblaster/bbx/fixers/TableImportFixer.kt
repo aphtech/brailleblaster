@@ -199,8 +199,10 @@ class TableImportFixer : AbstractFixer() {
          * none, so a link to it (a table footnote) still finds the cell.
          */
         private fun doUnwrap(curElement: Element, cell: Element) {
-            // An image has no children, so it would be removed below: keep it in the cell. A link keeps its target.
-            if (BBX.INLINE.isA(curElement) || BBX.SPAN.IMAGE.isA(curElement) || isLink(curElement)) {
+            // An image has no children, so it would be removed below: keep it in the cell. A link keeps its target,
+            // and a superscript or subscript its level.
+            if (BBX.INLINE.isA(curElement) || BBX.SPAN.IMAGE.isA(curElement) || isLink(curElement) ||
+                BBX.SPAN.SUPERSCRIPT.isA(curElement) || BBX.SPAN.SUBSCRIPT.isA(curElement)) {
                 return
             }
             curElement.getAttribute("id")?.let { id ->
