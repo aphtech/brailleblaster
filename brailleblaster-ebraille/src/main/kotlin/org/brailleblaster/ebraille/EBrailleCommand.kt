@@ -18,6 +18,7 @@ package org.brailleblaster.ebraille
 
 import org.brailleblaster.Main
 import org.brailleblaster.cli.BaseBrailleExportCommand
+import org.brailleblaster.ebraille.bbx2html.undescribedImages
 import org.brailleblaster.metadata.BookMetadata
 import org.brailleblaster.metadata.Severity
 import org.brailleblaster.spi.Exporter
@@ -71,7 +72,7 @@ class EBrailleCommand : BaseBrailleExportCommand(), Exporter {
                     manager.waitForFormatting(true)
                     val engine = manager.document.engine
                     val metadata = withOptions(bookMetadataOf(manager.archiver))
-                    val problems = EBrailleOpfMetadata.problems(metadata, engine.brailleSettings?.mainTranslationTable)
+                    val problems = EBrailleOpfMetadata.problems(metadata, engine.brailleSettings?.mainTranslationTable, undescribedImages(manager.doc))
                     if (problems.any { p -> p.severity == Severity.ERROR }) {
                         println("Cannot create the eBraille:")
                         println(problems.describe())
