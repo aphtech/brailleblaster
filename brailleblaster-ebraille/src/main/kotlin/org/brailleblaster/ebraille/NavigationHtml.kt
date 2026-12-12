@@ -28,6 +28,12 @@ private val ID_RANGE = 0..Long.MAX_VALUE
 
 private const val PAGE_BREAKS = """span[role="doc-pagebreak"]"""
 
+// The classes of a box's div, as BBX2HTML writes it
+private val BOX_CLASSES = setOf("box", "full-box")
+
+/** A heading in a box heads a sidebar, not a part of the book, so the contents leave it out. */
+private fun Element.isInBox(): Boolean = parents().any { it.tagName() == "div" && it.classNames().any(BOX_CLASSES::contains) }
+
 private class IdGenerator {
     private val generatorMap = mutableMapOf<String, Iterator<Long>>()
     fun nextId(path: String): Long = generatorMap.getOrPut(path) { ID_RANGE.iterator() }.next()
@@ -59,7 +65,7 @@ object NavigationHtml {
     }
     private fun createHeadingsList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠞⠁⠼ ⠷ ⠒⠞⠢⠞⠎"): Element = Element("nav").attr("role", "doc-toc").attr("aria-label", "Contents").attr("epub:type", "toc").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()
-        val headings = docs.flatMap { doc -> doc.document.select(HEADINGS_LEVEL_MAP.keys.joinToString(separator = ", ")).map {
+        val headings = docs.flatMap { doc -> doc.document.select(HEADINGS_LEVEL_MAP.keys.joinToString(separator = ", ")).filterNot { it.isInBox() }.map {
             if (it.id().isEmpty()) {
                 it.id("h_${idGenerator.nextId(doc.path)}")
             }

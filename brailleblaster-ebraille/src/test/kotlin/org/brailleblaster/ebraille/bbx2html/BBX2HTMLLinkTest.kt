@@ -131,4 +131,12 @@ class BBX2HTMLLinkTest {
         assertEquals(html.selectFirst("a")!!.attr("href"), "#bookmark1")
         assertEquals(html.getElementById("bookmark1")!!.text(), asciiToEbraille("TARGET"))
     }
+
+    @Test
+    fun sidebarKeepsTheIdALinkPointsAt() {
+        val box = BBX.CONTAINER.BOX.create().id("sb1").apply { appendChild(block(brl("aside"))) }
+        val html = convert(box, block(sourceLink("#sb1", "see")))
+        assertEquals(html.selectFirst("div.box")!!.id(), "sb1")
+        assertEquals(html.selectFirst("a")!!.attr("href"), "#sb1")
+    }
 }
