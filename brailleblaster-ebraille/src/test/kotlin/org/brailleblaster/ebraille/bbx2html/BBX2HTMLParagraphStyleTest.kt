@@ -32,6 +32,8 @@ class BBX2HTMLParagraphStyleTest {
         arrayOf("1-1", "<p class=\"left-aligned\">⠁</p>"),
         arrayOf("Blocked Text Skip", "<p class=\"left-aligned\">⠁</p>"),
         arrayOf("1-3", "<p class=\"hanging\">⠁</p>"),
+        arrayOf("Directions", "<p class=\"directions\">⠁</p>"),
+        arrayOf("Directions 7-5", "<p class=\"directions\">⠁</p>"),
         arrayOf("Blocked Text", "<p class=\"left-justified\">⠁</p>"),
         arrayOf("Centered Text", "<p class=\"centered\">⠁</p>"),
         arrayOf("3-1", "<p>⠁</p>"),

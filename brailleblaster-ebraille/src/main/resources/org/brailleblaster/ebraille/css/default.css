@@ -84,6 +84,14 @@ p.hanging {
   margin-left: 2ch;
 }
 
+p.directions {
+  /* Directions for exercises: blocked in cell 5, kept with the exercises. */
+  text-indent: 0;
+  margin-left: 4ch;
+  margin-top: 1rem;
+  break-after: avoid;
+}
+
 /* --------------------------------------------------------------------------
    Lists (ul / ol) — Formats §8.3 (simple), §8.5 (nested)
    Formula: for a list whose deepest nesting is D levels, EVERY entry in the

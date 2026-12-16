@@ -89,6 +89,7 @@ private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printH
     "Centered Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "centered"))
     "1-1", "Blocked Text Skip" -> processParagraph(attributes = mapOf("class" to "left-aligned"))
     "1-3" -> processParagraph(attributes = mapOf("class" to "hanging"))
+    "Directions", "Directions 7-5" -> processParagraph(attributes = mapOf("class" to "directions"))
     else -> processParagraph()
 }
 
