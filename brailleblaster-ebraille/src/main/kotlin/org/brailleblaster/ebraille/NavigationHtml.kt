@@ -31,8 +31,8 @@ private const val PAGE_BREAKS = """span[role="doc-pagebreak"]"""
 // The classes of a box's div, as BBX2HTML writes it
 private val BOX_CLASSES = setOf("box", "full-box")
 
-/** A heading in a box heads a sidebar, not a part of the book, so the contents leave it out. */
-private fun Element.isInBox(): Boolean = parents().any { it.tagName() == "div" && it.classNames().any(BOX_CLASSES::contains) }
+/** A heading in a box or an aside heads a sidebar, not a part of the book, so the contents leave it out. */
+private fun Element.isInBox(): Boolean = parents().any { it.tagName() == "aside" || it.tagName() == "div" && it.classNames().any(BOX_CLASSES::contains) }
 
 private class IdGenerator {
     private val generatorMap = mutableMapOf<String, Iterator<Long>>()

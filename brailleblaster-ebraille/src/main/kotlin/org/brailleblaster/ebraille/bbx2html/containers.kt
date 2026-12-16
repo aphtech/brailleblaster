@@ -25,7 +25,7 @@ import org.brailleblaster.utils.xom.previousSibling
 import org.jsoup.nodes.Node
 
 internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.getSubType(this)) {
-    BBX.CONTAINER.BOX -> listOf(processBox())
+    BBX.CONTAINER.BOX -> listOf(if (style == "Sidebar") processSidebar() else processBox())
     BBX.CONTAINER.LIST -> processList()
     BBX.CONTAINER.TABLETN -> listOf()
     BBX.CONTAINER.TABLE -> processTable()
@@ -40,6 +40,10 @@ private fun Element.processBox(): org.jsoup.nodes.Element {
     }
     return org.jsoup.nodes.Element("div").addClass(cssClass).attr("type", boxSymbol).appendChildren(processChildren())
 }
+
+/** BrailleBlaster's Sidebar style has no box lines, so it is no box. */
+private fun Element.processSidebar(): org.jsoup.nodes.Element =
+    org.jsoup.nodes.Element("aside").appendChildren(processChildren())
 
 /** An image group: its image, when it has one of its own, then its description and caption. */
 private fun Element.processImageGroup(): org.jsoup.nodes.Element =

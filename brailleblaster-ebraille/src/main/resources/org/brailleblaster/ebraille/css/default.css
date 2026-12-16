@@ -533,3 +533,12 @@ h3 + div[type="⠶"] {
 h1:has(+ div[type="⠶"]) {
   margin-bottom: 0;
 }
+
+/* --------------------------------------------------------------------------
+   aside — BrailleBlaster's Sidebar style: set off by blank lines, with no
+   box lines.
+   -------------------------------------------------------------------------- */
+aside {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
