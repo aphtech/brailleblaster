@@ -599,3 +599,28 @@ dl.glossary dt {
   margin-left: -2ch;
   margin-right: 1ch;
 }
+
+/* --------------------------------------------------------------------------
+   Line numbers — span.linenum is empty; its aria-label is the number in
+   braille. Formats §15. The rules are the styling best practices' example
+   for prose: the number floats into four cells kept free at the right.
+   -------------------------------------------------------------------------- */
+.linenum.prose {
+  padding-right: 4ch;
+}
+span.linenum::after {
+  content: attr(aria-label);
+  float: right;
+  clear: right;
+  margin-left: 2ch;
+  text-indent: 0;
+}
+.linenum.prose span.linenum::after {
+  margin-right: -4ch; /* into the free cells */
+}
+/* A gap of three cells where a print line starts within a braille line. The
+   selector is not standard CSS (the best practices use it for want of one);
+   a reader that doesn't know it shows no gap. */
+.linenum.prose span.linenum:not(:-moz-first-node)::before {
+  content: " \A0 ";
+}

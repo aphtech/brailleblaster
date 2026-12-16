@@ -28,6 +28,7 @@ internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.
     BBX.CONTAINER.IMAGE -> listOf(processImageGroup())
     BBX.CONTAINER.PRODNOTE -> transcriberNote(processChildren())
     BBX.CONTAINER.NOTE -> wrap(processChildren(), "div") { attr("role", FOOTNOTE_ROLE) }
+    BBX.CONTAINER.PROSE -> wrap(processChildren(), "div") { addClass("linenum").addClass("prose") }
     else -> processChildren()
 }
 

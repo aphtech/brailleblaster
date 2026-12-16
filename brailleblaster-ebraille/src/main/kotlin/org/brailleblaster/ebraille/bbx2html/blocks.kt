@@ -100,6 +100,7 @@ private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printH
     "1-3" -> processParagraph(attributes = mapOf("class" to "hanging"))
     "Directions", "Directions 7-5" -> processParagraph(attributes = mapOf("class" to "directions"))
     "Footnote" -> processParagraph(attributes = if (isInNote()) mapOf() else mapOf("role" to FOOTNOTE_ROLE))
+    "Line Number" -> listOfNotNull(lineNumberElement())
     "TRNote", "Transcriber Notes TPage Element" ->
         transcriberNote(processParagraph()).filterIsInstance<org.jsoup.nodes.Element>()
     else -> processParagraph()

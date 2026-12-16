@@ -17,8 +17,10 @@ package org.brailleblaster.ebraille.bbx2html
 
 import nu.xom.Element
 import nu.xom.Node
+import nu.xom.Text
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.asciiToEbraille
+import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.properties.EmphasisType
 import org.brailleblaster.utd.properties.UTDElements
 import org.brailleblaster.utils.xml.UTD_NS
@@ -31,6 +33,7 @@ internal fun Element.processContent(): Collection<org.jsoup.nodes.Node> = when {
     BBX.INLINE.LINK.isA(this) -> processLink()
     BBX.INLINE.MATHML.isA(this) -> listOf(this.processMathML())
     BBX.INLINE.EMPHASIS.isA(this) -> processEmphasis()
+    BBX.SPAN.PROSE_LINE_NUMBER.isA(this) || BBX.SPAN.POEM_LINE_NUMBER.isA(this) -> listOfNotNull(lineNumberElement())
     noteTarget(this) != null -> listOf(processNoteReference())
     isSourceLink(this) -> listOf(processSourceLink())
     isTocEntryPage() -> listOf(processTocPage())
@@ -60,8 +63,11 @@ private fun Element.processNoteReference(): org.jsoup.nodes.Element =
         .appendChildren(childNodes.flatMap { it.processContent() })
         .withSourceId(this)
 
-/** Braille that formatting adds to fit one braille page: the stylesheet draws guide dots to fit the reader's line. */
-private val PAGE_LAYOUT_BRAILLE = listOf("guideWord", "runningHead", "guideDots")
+/**
+ * Braille that formatting adds to fit one braille page: the stylesheet draws the guide dots to fit the
+ * reader's line, and line numbers are written where they belong in the text.
+ */
+private val PAGE_LAYOUT_BRAILLE = listOf("guideWord", "runningHead", "guideDots", "lineNumber")
 
 private fun isExcludeBrlOnly(node: Node): Boolean = node is Element && UTDElements.BRLONLY.isA(node) && node.getAttributeValue("type") in PAGE_LAYOUT_BRAILLE
 
@@ -113,3 +119,26 @@ private fun Element.processEmphasis(): Collection<org.jsoup.nodes.Node> {
 }
 
 private fun Element.processMathML(): org.jsoup.nodes.Element = org.jsoup.nodes.Element("span").attr("class", "math").appendChildren(childNodes.flatMap { it.processContent() })
+
+private const val ASCII_BRAILLE_DIGITS = "jabcdefghi"
+
+/** A print line number in ASCII braille, for one that translation left no braille for. */
+private fun brailleLineNumber(print: String): String =
+    if (print.isNotEmpty() && print.all { it in '0'..'9' }) print.map { ASCII_BRAILLE_DIGITS[it - '0'] }.joinToString("", prefix = "#")
+    else print
+
+/**
+ * A line number, as the standard has it: an empty `span` whose `aria-label` is the number in braille, which
+ * the stylesheet puts in the right margin. A prose number keeps its braille itself. A poem number's is on its
+ * line, as a number or, for lettered lines, a letter.
+ */
+internal fun Element.lineNumberElement(): org.jsoup.nodes.Element? {
+    val translated = FastXPath.descendant(this).filterIsInstance<Element>().filter { UTDElements.BRL.isA(it) }
+        .joinToString(separator = "") { it.value }
+    val print = getAttributeValue("printLineNum") ?: childNodes.filterIsInstance<Text>().joinToString("") { it.value }.trim()
+    val onLine = (parent as? Element)?.takeIf { BBX.SPAN.POEM_LINE_NUMBER.isA(this) }
+        ?.getAttributeValue(if (print.toIntOrNull() != null) "linenum" else "lineletter")
+    val braille = listOf(getAttributeValue("linenum"), onLine, translated, brailleLineNumber(print))
+        .firstOrNull { !it.isNullOrBlank() } ?: return null
+    return element("span", "linenum").attr("aria-label", asciiToEbraille(braille.trim()))
+}
