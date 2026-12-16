@@ -71,6 +71,7 @@ internal fun Node.processContent(): Collection<org.jsoup.nodes.Node> = when(this
 /** The element for each kind of emphasis, outermost first when a text has several. */
 private val EMPHASIS_ELEMENTS: List<Pair<EmphasisType, () -> org.jsoup.nodes.Element>> = listOf(
     EmphasisType.TRANS_NOTE to { element("span", TRANSCRIBER_NOTE) },
+    EmphasisType.NO_CONTRACT to { element("span", "grade-1") },
     EmphasisType.BOLD to { element("strong") },
     EmphasisType.ITALICS to { element("em") },
     EmphasisType.UNDERLINE to { element("em", "underline") },

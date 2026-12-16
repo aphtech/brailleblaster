@@ -50,6 +50,15 @@ class BBX2HTMLEmphasisTest {
         } else assertEquals(emphasis(type), "<p>$expected</p>")
     }
 
+    /** Tagging best practices 2.3: a change of braille grade is a span, not emphasis. */
+    @Test
+    fun noContractIsGrade1() {
+        assertEquals(emphasis(EmphasisType.NO_CONTRACT), "<p><span class=\"grade-1\">⠁</span></p>")
+        assertEquals(
+            emphasis(EmphasisType.NO_CONTRACT, EmphasisType.BOLD), "<p><span class=\"grade-1\"><strong>⠁</strong></span></p>"
+        )
+    }
+
     @Test
     fun emphasesTogetherAreNested() {
         assertEquals(emphasis(EmphasisType.BOLD, EmphasisType.ITALICS), "<p><strong><em>⠁</em></strong></p>")
