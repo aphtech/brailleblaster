@@ -27,7 +27,7 @@ internal fun Element.processBlock(): Collection<org.jsoup.nodes.Element> = when 
     BBX.BLOCK.LIST_ITEM -> processParagraph(tag = "li")
     BBX.BLOCK.PAGE_NUM -> listOf(processPageNum())
     BBX.BLOCK.IMAGE_PLACEHOLDER -> listOfNotNull(placeholderImageElement()) + processParagraph()
-    BBX.BLOCK.DEFAULT -> processParagraph()
+    BBX.BLOCK.DEFAULT, BBX.BLOCK.MARGIN -> processStyle()
     else -> processParagraph()
 }
 
@@ -61,7 +61,7 @@ private val LEVEL_SECTION = Regex("""level([1-8])""")
  */
 private fun Element.printHeadingLevel(): Int? {
     val element = BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(this).orElse(null) ?: return null
-    if (IMPORTED_HEADING_STYLES[element] != style) return null
+    if (element !in IMPORTED_HEADING_STYLES || IMPORTED_HEADING_STYLES[element] != style) return null
     return when (element) {
         "h1", "bridgehead" -> 1
         "hd" -> generateSequence(parent as? Element) { it.parent as? Element }
@@ -87,6 +87,7 @@ private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printH
     "Cell 7 Heading" -> processParagraph(tag = "h3")
     "Blocked Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "left-justified"))
     "Centered Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "centered"))
+    "1-1", "Blocked Text Skip" -> processParagraph(attributes = mapOf("class" to "left-aligned"))
     else -> processParagraph()
 }
 

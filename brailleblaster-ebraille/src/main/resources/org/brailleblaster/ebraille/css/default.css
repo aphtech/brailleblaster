@@ -61,7 +61,8 @@ p {
   margin-left: 0;
 }
 
-p.left-justified {
+p.left-justified,
+p.left-aligned {
   /* Blocked paragraph (1-1): no first-line indent. Blank line precedes it
      (Formats §1.9.3 / Appendix C), except when it directly follows a
      cell-5 or cell-7 heading, which already carries its own leading
@@ -71,9 +72,12 @@ p.left-justified {
 }
 
 h2 + p.left-justified,
-h3 + p.left-justified {
+h3 + p.left-justified,
+h2 + p.left-aligned,
+h3 + p.left-aligned {
   margin-top: 0;
 }
+
 /* --------------------------------------------------------------------------
    Lists (ul / ol) — Formats §8.3 (simple), §8.5 (nested)
    Formula: for a list whose deepest nesting is D levels, EVERY entry in the

@@ -80,8 +80,9 @@ internal fun org.jsoup.nodes.Element.resolveSourceIds() {
     select("a[href^=\"#\"]").filter { it.attr("href").substring(1) !in used }.forEach { it.unwrap() }
 }
 
+/** The style translation resolved, or the one saved: numbered prose leaves its blocks without a resolved one. */
 internal val Element.style: String?
-    get() = getAttributeValue(UTDElements.UTD_STYLE_ATTRIB)
+    get() = getAttributeValue(UTDElements.UTD_STYLE_ATTRIB) ?: BBX._ATTRIB_OVERRIDE_STYLE.getOptional(this).orElse(null)
 
 internal fun Element.processChildren(): Collection<Node> = childElements.flatMap { it.processElement() }
 
