@@ -57,14 +57,14 @@ object NavigationHtml {
         html.title(title)
         language?.let { html.selectFirst("html")?.attr("lang", it)?.attr("xml:lang", it) }
         html.body().appendChild(Element("h1").appendText(titleBrl))
-        html.body().appendChild(createHeadingsList(docs, headingBrl = translateToBraille("Table of contents", translationEngine)))
+        html.body().appendChild(createHeadingsList(docs, titleBrl, headingBrl = translateToBraille("Table of contents", translationEngine)))
         // A navigation list may not be empty, so a book without print pages has no page list
         if (docs.any { it.document.selectFirst(PAGE_BREAKS) != null }) {
             html.body().appendChild(createPageList(docs, headingBrl = translateToBraille("List of pages", translationEngine)))
         }
         return html
     }
-    private fun createHeadingsList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠞⠁⠼ ⠷ ⠒⠞⠢⠞⠎"): Element = Element("nav").attr("role", "doc-toc").attr("aria-label", "Contents").attr("epub:type", "toc").appendChild(Element("h2").appendText(headingBrl)).apply {
+    private fun createHeadingsList(docs: Iterable<XHtmlItem>, titleBrl: String, headingBrl: String = "⠠⠞⠁⠼ ⠷ ⠒⠞⠢⠞⠎"): Element = Element("nav").attr("role", "doc-toc").attr("aria-label", "Contents").attr("epub:type", "toc").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()
         val headings = docs.flatMap { doc -> doc.document.select(HEADINGS_LEVEL_MAP.keys.joinToString(separator = ", ")).filterNot { it.isInBox() }.map {
             if (it.id().isEmpty()) {
@@ -74,7 +74,12 @@ object NavigationHtml {
         } }
         val depths = nestingDepths(headings.map { it.level })
         val entries = headings.zip(depths) { heading, depth -> heading.copy(level = depth) }
-        appendChild(entries.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text()))) }))
+        val contents = entries.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text()))) })
+        // A navigation list may not be empty, so a book without headings has one entry for the whole book
+        if (entries.isEmpty()) docs.firstOrNull()?.let {
+            contents.appendChild(Element("li").appendChild(Element("a").attr("href", it.path).appendText(titleBrl)))
+        }
+        appendChild(contents)
     }
     private fun createPageList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠇⠊⠌ ⠷ ⠏⠁⠛⠑⠎"): Element = Element("nav").attr("role", "doc-pagelist").attr("epub:type", "page-list").attr("aria-label", "Page list").attr("hidden", "").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()

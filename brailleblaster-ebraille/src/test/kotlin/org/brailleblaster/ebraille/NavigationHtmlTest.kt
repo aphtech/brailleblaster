@@ -38,6 +38,11 @@ class NavigationHtmlTest {
     }
 
     @Test
+    fun bookWithoutHeadingsHasOneEntry() {
+        assertEquals(contentsList("<p>Text</p>").html(), "<li><a href=\"document0.html\">⠭</a></li>")
+    }
+
+    @Test
     fun headingsInBoxesAreLeftOut() {
         val headings = contents(
             "<h1>Chapter</h1><div class=\"box\"><h3>Key Equation</h3></div>" +
