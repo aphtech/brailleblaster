@@ -95,6 +95,15 @@ class BBX2HTMLListGroupTest {
     }
 
     @Test
+    fun indexEntriesAreOneNestedList() {
+        fun entry(style: String, text: String) = margin(BBX.MarginType.INDEX, style, brl(text))
+        assertEquals(
+            html(entry("I1-5", "a"), entry("I3-5", "b"), exercise("E1-3", "c")),
+            "<ul class=\"index\"><li>⠁<ul><li>⠃</li></ul></li></ul><ul class=\"exercise\"><li>⠉</li></ul>"
+        )
+    }
+
+    @Test
     fun depthsCountOnlyTheLevelsInUse() {
         assertEquals(nestingDepths(listOf(0, 1, 2, 0)), listOf(0, 1, 2, 0))
         assertEquals(nestingDepths(listOf(1, 1, 0, 1)), listOf(0, 0, 0, 1))

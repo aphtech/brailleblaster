@@ -34,7 +34,8 @@ internal enum class ListGroup(val tag: String, val cssClass: String?, private va
     /** A list with no purpose of its own. */
     NORMAL("ul", null, null),
     DEFINITION("dl", null, null),
-    EXERCISE("ul", "exercise", Regex("""E(\d+)-\d+|Exercise Item"""));
+    EXERCISE("ul", "exercise", Regex("""E(\d+)-\d+|Exercise Item""")),
+    INDEX("ul", "index", Regex("""I(\d+)-\d+"""));
 
     fun matches(styleName: String): Boolean = stylePattern?.matches(styleName) == true
 
@@ -50,6 +51,7 @@ internal enum class ListGroup(val tag: String, val cssClass: String?, private va
 
 private val MARGIN_GROUPS = mapOf(
     BBX.MarginType.EXERCISE to ListGroup.EXERCISE,
+    BBX.MarginType.INDEX to ListGroup.INDEX,
 )
 
 /** The style translation resolved and the style saved on the element: formatting a poem replaces the first. */
