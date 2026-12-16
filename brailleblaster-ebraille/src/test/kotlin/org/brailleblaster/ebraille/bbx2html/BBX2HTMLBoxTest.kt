@@ -33,6 +33,32 @@ class BBX2HTMLBoxTest {
         assertEquals(html(box("Sidebar", body("a"))), "<aside><p>⠁</p></aside>")
     }
 
+    /** Tagging best practices 2.2: a Nemeth box has the begin and end Nemeth symbols in its box lines. */
+    @Test
+    fun boxOfOneNemethPassageIsANemethBox() {
+        assertEquals(
+            html(box("Box", body("_% x+y"), body("z _:"))), "<div class=\"box nemeth\" type=\"⠶\"><p>⠭⠬⠽</p><p>⠵</p></div>"
+        )
+    }
+
+    @Test
+    fun indicatorsOnLinesOfTheirOwnLeaveNoEmptyParagraph() {
+        assertEquals(
+            html(box("Box", body("_%"), body("x"), body("_:"))), "<div class=\"box nemeth\" type=\"⠶\"><p>⠭</p></div>"
+        )
+    }
+
+    @Test
+    fun boxWithOtherTextKeepsItsIndicators() {
+        assertEquals(
+            html(box("Box", body("a"), body("_% x _:"))), "<div class=\"box\" type=\"⠶\"><p>⠁</p><p>⠸⠩ ⠭ ⠸⠱</p></div>"
+        )
+        assertEquals(
+            html(box("Box", body("_% x _:"), body("_% y _:"))),
+            "<div class=\"box\" type=\"⠶\"><p>⠸⠩ ⠭ ⠸⠱</p><p>⠸⠩ ⠽ ⠸⠱</p></div>"
+        )
+    }
+
     @Test
     fun boxIsADiv() {
         assertEquals(html(box("Box", body("a"))), "<div class=\"box\" type=\"⠶\"><p>⠁</p></div>")

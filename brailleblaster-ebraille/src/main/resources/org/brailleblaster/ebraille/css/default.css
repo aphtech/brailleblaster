@@ -626,3 +626,16 @@ span.linenum::after {
 .linenum.prose span.linenum:not(:-moz-first-node)::before {
   content: " \A0 ";
 }
+
+/* --------------------------------------------------------------------------
+   .box.nemeth — a box all in Nemeth. Its begin (⠸⠩) and end (⠸⠱) indicators
+   are in the box lines, not in the text, as in the styling best practices.
+   -------------------------------------------------------------------------- */
+div.box.nemeth::before {
+  content: "⠸⠩ ⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶";
+}
+div.box.nemeth::after {
+  display: flex;
+  justify-content: flex-end; /* a line too long for the reader loses its start, not the indicator */
+  content: "⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛ ⠸⠱";
+}

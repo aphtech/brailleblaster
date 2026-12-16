@@ -38,6 +38,7 @@ private fun Element.processBox(): org.jsoup.nodes.Element {
         else -> "\u2836" to "box"
     }
     return org.jsoup.nodes.Element("div").addClass(cssClass).attr("type", boxSymbol).appendChildren(processChildren())
+        .also { if (cssClass == "box") it.markNemethBox() }
 }
 
 /** BrailleBlaster's Sidebar style has no box lines, so it is no box. */
@@ -203,4 +204,23 @@ internal fun Element.isEndnote(): Boolean {
         else -> generateSequence(parent as? Element) { it.parent as? Element }
             .any { BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(it).orElse(null) == "rearmatter" }
     }
+}
+
+private const val NEMETH_BEGIN = "⠸⠩"
+private const val NEMETH_END = "⠸⠱"
+
+/**
+ * Makes this a Nemeth box when one Nemeth passage fills it. The standard puts that passage's begin and end
+ * indicators in the box lines, where the stylesheet draws them, so they leave the text.
+ */
+private fun org.jsoup.nodes.Element.markNemethBox() {
+    val texts = nodeStream(org.jsoup.nodes.TextNode::class.java).toList().filterNot { it.isBlank }
+    val text = texts.joinToString(separator = "") { it.wholeText }.trim()
+    val isOnePassage = text.startsWith(NEMETH_BEGIN) && text.lastIndexOf(NEMETH_BEGIN) == 0 &&
+        text.endsWith(NEMETH_END) && text.indexOf(NEMETH_END) == text.length - NEMETH_END.length
+    if (!isOnePassage || !texts.first().wholeText.trimStart().startsWith(NEMETH_BEGIN) || !texts.last().wholeText.trimEnd().endsWith(NEMETH_END)) return
+    addClass("nemeth")
+    texts.first().let { it.text(it.wholeText.trimStart().removePrefix(NEMETH_BEGIN).trimStart()) }
+    texts.last().let { it.text(it.wholeText.trimEnd().removeSuffix(NEMETH_END).trimEnd()) }
+    setOf(texts.first(), texts.last()).filter { it.wholeText.isEmpty() }.forEach { it.removeWithEmptyParents(this) }
 }
