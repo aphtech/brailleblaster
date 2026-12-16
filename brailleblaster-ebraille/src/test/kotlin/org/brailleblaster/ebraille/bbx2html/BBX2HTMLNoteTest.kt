@@ -17,13 +17,45 @@ package org.brailleblaster.ebraille.bbx2html
 
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.body
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.brl
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.containing
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.html
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.styled
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.with
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
 class BBX2HTMLNoteTest {
+    private fun reference(idref: String) = BBX.SPAN.NOTEREF.create().with("idref", idref).containing(brl("#a"))
+
+    private fun note(id: String, text: String) = BBX.CONTAINER.NOTE.create().with("id", id).containing(body(text))
+
+    /** Tagging best practices 2.7: a reference and its note share an id. */
+    @Test
+    fun referenceLinksToItsFootnote() {
+        val expected = "<p>⠁<a href=\"#fn1\" role=\"doc-noteref\">⠼⠁</a></p>" +
+            "<div role=\"doc-footnote\" id=\"fn1\"><p>⠃</p></div>"
+        assertEquals(html(body(brl("a"), reference("#fn1")), note("fn1", "b")), expected)
+        assertEquals(html(body(brl("a"), reference("fn1")), note("fn1", "b")), expected, "DTBook allows an idref without #")
+    }
+
+    @Test
+    fun referenceToAMissingNoteIsOnlyItsText() {
+        assertEquals(html(body(brl("a"), reference("#gone"))), "<p>⠁⠼⠁</p>")
+    }
+
+    @Test
+    fun footnoteStyleHasTheRole() {
+        assertEquals(html(styled("Footnote", "a")), "<p role=\"doc-footnote\">⠁</p>")
+    }
+
+    @Test
+    fun footnoteStyleInANoteHasOneRole() {
+        assertEquals(
+            html(BBX.CONTAINER.NOTE.create().containing(styled("Footnote", "a"))), "<div role=\"doc-footnote\"><p>⠁</p></div>"
+        )
+    }
+
     @Test
     fun productionNoteIsATranscribersNote() {
         assertEquals(

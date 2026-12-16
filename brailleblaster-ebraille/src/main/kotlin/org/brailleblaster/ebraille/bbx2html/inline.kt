@@ -31,6 +31,7 @@ internal fun Element.processContent(): Collection<org.jsoup.nodes.Node> = when {
     BBX.INLINE.LINK.isA(this) -> processLink()
     BBX.INLINE.MATHML.isA(this) -> listOf(this.processMathML())
     BBX.INLINE.EMPHASIS.isA(this) -> processEmphasis()
+    noteTarget(this) != null -> listOf(processNoteReference())
     isSourceLink(this) -> listOf(processSourceLink())
     // A span with a print book id holds it, in case a link points there; resolveSourceIds drops it if not
     getAttributeValue("id") != null && BBX.SPAN.isA(this) ->
@@ -45,6 +46,16 @@ private fun isSourceLink(element: Element): Boolean =
 
 private fun Element.processSourceLink(): org.jsoup.nodes.Element =
     org.jsoup.nodes.Element("a").attr("href", getAttributeValue("href").trim())
+        .appendChildren(childNodes.flatMap { it.processContent() })
+        .withSourceId(this)
+
+/** The id of the note a note reference points at, or null for anything else. */
+private fun noteTarget(element: Element): String? = element.takeIf { BBX.SPAN.NOTEREF.isA(it) }
+    ?.let { it.getAttributeValue("idref") ?: it.getAttributeValue("href") }
+    ?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }
+
+private fun Element.processNoteReference(): org.jsoup.nodes.Element =
+    org.jsoup.nodes.Element("a").attr("href", "#" + noteTarget(this)).attr("role", "doc-noteref")
         .appendChildren(childNodes.flatMap { it.processContent() })
         .withSourceId(this)
 

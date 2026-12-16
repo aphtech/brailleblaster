@@ -80,6 +80,8 @@ private val HEADING_TAGS = mapOf(
 )
 internal val HEADING_STYLES: Set<String> = HEADING_TAGS.keys
 
+internal const val FOOTNOTE_ROLE = "doc-footnote"
+
 // The class the eBraille tagging best practices reserve for a transcriber's note, on a span or a div
 internal const val TRANSCRIBER_NOTE = "transcriber-note"
 
@@ -97,10 +99,15 @@ private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printH
     "1-1", "Blocked Text Skip" -> processParagraph(attributes = mapOf("class" to "left-aligned"))
     "1-3" -> processParagraph(attributes = mapOf("class" to "hanging"))
     "Directions", "Directions 7-5" -> processParagraph(attributes = mapOf("class" to "directions"))
+    "Footnote" -> processParagraph(attributes = if (isInNote()) mapOf() else mapOf("role" to FOOTNOTE_ROLE))
     "TRNote", "Transcriber Notes TPage Element" ->
         transcriberNote(processParagraph()).filterIsInstance<org.jsoup.nodes.Element>()
     else -> processParagraph()
 }
+
+/** Whether a note around this block has the note's role already. */
+private fun Element.isInNote(): Boolean =
+    generateSequence(parent as? Element) { it.parent as? Element }.any { BBX.CONTAINER.NOTE.isA(it) }
 
 internal fun Element.processParagraph(
     tag: String = "p",

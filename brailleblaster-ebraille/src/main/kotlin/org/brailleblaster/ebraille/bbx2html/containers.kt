@@ -30,6 +30,7 @@ internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.
     BBX.CONTAINER.TABLE -> processTable()
     BBX.CONTAINER.IMAGE -> listOf(processImageGroup())
     BBX.CONTAINER.PRODNOTE -> transcriberNote(processChildren())
+    BBX.CONTAINER.NOTE -> wrap(processChildren(), "div") { attr("role", FOOTNOTE_ROLE) }
     else -> processChildren()
 }
 
@@ -249,3 +250,7 @@ private fun Element.processTableNote(): Collection<Node> {
 internal fun transcriberNote(content: Collection<Node>): Collection<Node> =
     if (content.all { it is org.jsoup.nodes.Element && it.normalName() == "div" && it.hasClass(TRANSCRIBER_NOTE) }) content
     else listOf(org.jsoup.nodes.Element("div").addClass(TRANSCRIBER_NOTE).appendChildren(content))
+
+/** [content] in a new [tag] element set up by [setUp], or nothing when there is no content. */
+private fun wrap(content: Collection<Node>, tag: String, setUp: org.jsoup.nodes.Element.() -> Unit = {}): Collection<Node> =
+    if (content.isEmpty()) listOf() else listOf(org.jsoup.nodes.Element(tag).apply(setUp).appendChildren(content))
