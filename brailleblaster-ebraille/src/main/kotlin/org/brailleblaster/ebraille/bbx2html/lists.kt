@@ -22,17 +22,19 @@ import org.brailleblaster.ebraille.toHtml
 import org.brailleblaster.utd.properties.UTDElements
 import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
+import org.brailleblaster.utils.xom.childNodes
 import org.jsoup.nodes.Node
 
 /**
  * Blocks that belong together in one list. BrailleBlaster saves most of them as separate blocks, each with
- * its own style ("E3-5" is a second level exercise), with or without a list around them.
+ * its own style ("T3-5" is a second level contents entry), with or without a list around them.
  *
  * [cssClass] is the class the eBraille tagging best practices (2.12) reserve for the list.
  */
 internal enum class ListGroup(val tag: String, val cssClass: String?, private val stylePattern: Regex?) {
     /** A list with no purpose of its own. */
     NORMAL("ul", null, null),
+    TOC("ol", "toc", Regex("""T(\d+)-\d+""")),
     EXERCISE("ul", "exercise", Regex("""E(\d+)-\d+|Exercise Item""")),
     INDEX("ul", "index", Regex("""I(\d+)-\d+""")),
     GLOSSARY("dl", "glossary", Regex("""G(\d+)-\d+|Base Glossary Term""")),
@@ -57,6 +59,7 @@ internal enum class ListGroup(val tag: String, val cssClass: String?, private va
 }
 
 private val MARGIN_GROUPS = mapOf(
+    BBX.MarginType.TOC to ListGroup.TOC,
     BBX.MarginType.EXERCISE to ListGroup.EXERCISE,
     BBX.MarginType.INDEX to ListGroup.INDEX,
 )
@@ -207,11 +210,48 @@ private fun withFollowing(entry: ListEntry, group: ListGroup): Collection<org.js
     val following = entry.following.flatMap { it.processListContent() }
     val items = when (group) {
         ListGroup.GLOSSARY -> entry.item.processGlossaryEntry()
+        ListGroup.TOC -> entry.item.processTocEntry()
         else -> entry.item.processParagraph(tag = "li")
     }.ifEmpty {
         if (following.isEmpty()) listOf() else listOf(org.jsoup.nodes.Element(if (group.tag == "dl") "dd" else "li"))
     }
     items.firstOrNull()?.withSourceId(entry.item)
-    items.lastOrNull()?.appendChildren(following)
+    // A contents entry lays its title and page number out side by side: a div keeps a page break off that line
+    if (following.isNotEmpty()) items.lastOrNull()?.appendChildren(
+        if (group == ListGroup.TOC) listOf(org.jsoup.nodes.Element("div").appendChildren(following)) else following
+    )
     return items
+}
+
+/** Marks the page number in a contents entry until [processTocEntry] puts it after the title. */
+private const val TOC_PAGE = "data-bb-toc-page"
+
+private fun Element.isTocPage(): Boolean =
+    getAttributeValue("toc-type", UTD_NS) == "page" || "TOC Page" in styleNames
+
+/** Whether this is the page number of a contents entry. */
+internal fun Element.isTocEntryPage(): Boolean = BBX.SPAN.isA(this) && isTocPage() &&
+    generateSequence(parent as? Element) { it.parent as? Element }.firstOrNull { BBX.BLOCK.isA(it) }?.listGroup() == ListGroup.TOC
+
+internal fun Element.processTocPage(): org.jsoup.nodes.Element =
+    org.jsoup.nodes.Element("span").attr(TOC_PAGE, "").appendChildren(childNodes.flatMap { it.processContent() })
+
+/** A contents entry: its title and its page number, each in a `span`. The stylesheet draws the guide dots. */
+private fun Element.processTocEntry(): Collection<org.jsoup.nodes.Element> = processParagraph(tag = "li").onEach { li ->
+    val pages = li.select("[$TOC_PAGE]").toList()
+    pages.forEach { it.removeWithEmptyParents(li) }
+    if (pages.isEmpty()) return@onEach
+    val title = li.childNodes().toList()
+    if (title.isNotEmpty()) {
+        li.appendChild(org.jsoup.nodes.Element("span").appendChildren(title))
+        li.appendText(" ")
+    }
+    li.appendChild(org.jsoup.nodes.Element("span").appendChildren(pages.flatMap { it.childNodes().toList() }))
+}
+
+/** Removes this node, and the elements in [root] that held nothing else. */
+internal fun Node.removeWithEmptyParents(root: org.jsoup.nodes.Element) {
+    val parent = parent() as? org.jsoup.nodes.Element
+    remove()
+    if (parent != null && parent !== root && parent.childNodeSize() == 0) parent.removeWithEmptyParents(root)
 }

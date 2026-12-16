@@ -15,6 +15,7 @@
  */
 package org.brailleblaster.ebraille.bbx2html
 
+import nu.xom.Attribute
 import nu.xom.Element
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.body
@@ -24,6 +25,9 @@ import org.brailleblaster.ebraille.bbx2html.BbxSamples.html
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.page
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.resolvedStyle
 import org.brailleblaster.ebraille.bbx2html.BbxSamples.styled
+import org.brailleblaster.utd.properties.EmphasisType
+import org.brailleblaster.utd.properties.UTDElements
+import org.brailleblaster.utils.xml.UTD_NS
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
@@ -167,6 +171,57 @@ class BBX2HTMLListGroupTest {
         assertEquals(
             html(styled("Poetic Stanza", "a"), styled("Poetic Stanza", "b")),
             "<ul class=\"poetry\"><li>⠁</li></ul><ul class=\"poetry\"><li>⠃</li></ul>"
+        )
+    }
+
+    /** A contents entry's page number, after the guide dots that formatting adds. */
+    private fun tocPage(text: String) = BBX.SPAN.OTHER.create().containing(Element("utd:brl", UTD_NS).apply {
+        appendChild(UTDElements.BRLONLY.create().apply {
+            addAttribute(Attribute("type", "guideDots"))
+            appendChild("\"\"\"\"")
+        })
+        appendChild(text)
+    }).apply { addAttribute(Attribute("utd:toc-type", UTD_NS, "page")) }
+
+    private fun tocEntry(style: String, vararg content: Element) = margin(BBX.MarginType.TOC, style, *content)
+
+    @Test
+    fun contentsAreOneNestedList() {
+        assertEquals(
+            html(tocEntry("T1-5", brl("a"), tocPage("#a")), tocEntry("T3-5", brl("b"), tocPage("#b"))),
+            "<ol class=\"toc\"><li><span>⠁</span> <span>⠼⠁</span>" +
+                "<ol><li><span>⠃</span> <span>⠼⠃</span></li></ol></li></ol>"
+        )
+    }
+
+    @Test
+    fun pageNumberComesOutOfTheEmphasisAroundIt() {
+        val bold = BBX.INLINE.EMPHASIS.create(EmphasisType.BOLD)
+        assertEquals(
+            html(tocEntry("T1-3", bold.containing(brl("a"), tocPage("#a")))),
+            "<ol class=\"toc\"><li><span><strong>⠁</strong></span> <span>⠼⠁</span></li></ol>"
+        )
+    }
+
+    @Test
+    fun entryWithoutAPageNumberIsOnlyItsTitle() {
+        assertEquals(html(tocEntry("T1-3", brl("a"))), "<ol class=\"toc\"><li>⠁</li></ol>")
+    }
+
+    @Test
+    fun pageBreakInTheContentsHasItsOwnLine() {
+        assertEquals(
+            html(tocEntry("T1-3", brl("a"), tocPage("#a")), page("b"), tocEntry("T1-3", brl("c"), tocPage("#c"))),
+            "<ol class=\"toc\"><li><span>⠁</span> <span>⠼⠁</span><div>${pageHtml("⠃", "b")}</div></li>" +
+                "<li><span>⠉</span> <span>⠼⠉</span></li></ol>"
+        )
+    }
+
+    @Test
+    fun contentsHeadingPartsTheContents() {
+        assertEquals(
+            html(tocEntry("T1-3", brl("a")), styled("TOC Cell 5 Heading", "b"), tocEntry("T1-3", brl("c"))),
+            "<ol class=\"toc\"><li>⠁</li></ol><h2>⠃</h2><ol class=\"toc\"><li>⠉</li></ol>"
         )
     }
 

@@ -33,6 +33,7 @@ internal fun Element.processContent(): Collection<org.jsoup.nodes.Node> = when {
     BBX.INLINE.EMPHASIS.isA(this) -> processEmphasis()
     noteTarget(this) != null -> listOf(processNoteReference())
     isSourceLink(this) -> listOf(processSourceLink())
+    isTocEntryPage() -> listOf(processTocPage())
     // A span with a print book id holds it, in case a link points there; resolveSourceIds drops it if not
     getAttributeValue("id") != null && BBX.SPAN.isA(this) ->
         listOf(org.jsoup.nodes.Element("span").appendChildren(childNodes.flatMap { it.processContent() }).withSourceId(this))
@@ -59,7 +60,10 @@ private fun Element.processNoteReference(): org.jsoup.nodes.Element =
         .appendChildren(childNodes.flatMap { it.processContent() })
         .withSourceId(this)
 
-private fun isExcludeBrlOnly(node: Node): Boolean = node is Element && UTDElements.BRLONLY.isA(node) && node.getAttributeValue("type") in listOf("guideWord", "runningHead")
+/** Braille that formatting adds to fit one braille page: the stylesheet draws guide dots to fit the reader's line. */
+private val PAGE_LAYOUT_BRAILLE = listOf("guideWord", "runningHead", "guideDots")
+
+private fun isExcludeBrlOnly(node: Node): Boolean = node is Element && UTDElements.BRLONLY.isA(node) && node.getAttributeValue("type") in PAGE_LAYOUT_BRAILLE
 
 private fun Element.processBrl(): List<org.jsoup.nodes.Node> = listOf(org.jsoup.nodes.TextNode(asciiToEbraille(this.childNodes.filter {
     !(UTDElements.BRL_PAGE_NUM.isA(it) || UTDElements.PRINT_PAGE_NUM.isA(it) || isExcludeBrlOnly(it))

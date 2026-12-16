@@ -302,6 +302,11 @@ ol.toc li:has(> span + span) > ol {
   flex-basis: 100%;
   order: 99;
 }
+/* A print page break after the entry, on a line of its own before any subentries. */
+ol.toc li:has(> span + span) > div {
+  flex-basis: 100%;
+  order: 98;
+}
 
 /* Guide dots (dot 5 = ⠐) between the title and the page number, per §2.10.7a:
    preceded and followed by a blank cell. This is a SINGLE fill item sitting
