@@ -21,13 +21,12 @@ import org.brailleblaster.ebraille.ListItem
 import org.brailleblaster.ebraille.toHtml
 import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
-import org.brailleblaster.utils.xom.previousSibling
 import org.jsoup.nodes.Node
 
 internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.getSubType(this)) {
     BBX.CONTAINER.BOX -> listOf(if (style == "Sidebar") processSidebar() else processBox())
     BBX.CONTAINER.LIST -> processList()
-    BBX.CONTAINER.TABLETN -> listOf()
+    BBX.CONTAINER.TABLETN -> processTableNote()
     BBX.CONTAINER.TABLE -> processTable()
     BBX.CONTAINER.IMAGE -> listOf(processImageGroup())
     else -> processChildren()
@@ -125,13 +124,7 @@ private fun Element.processTable(): List<org.jsoup.nodes.Element> =
         val tableFormat = getAttributeValue("format")
         val rows = childElements.filter { BBX.CONTAINER.TABLE_ROW.isA(it) }
         val rowsOf = { type: BBX.TableRowType -> rows.filter { it.rowType == type } }
-        val headRows = rowsOf(BBX.TableRowType.HEAD).processTableRows(headerCells = true).ifEmpty {
-            when (tableFormat) {
-                "stairstep" -> headerRowFromStairStepTableTN(this)
-                "linear" -> headerRowFromLinearTableTN(this)
-                else -> listOf()
-            }
-        }
+        val headRows = rowsOf(BBX.TableRowType.HEAD).processTableRows(headerCells = true).ifEmpty { headerRowFromTableNote(this) }
         // A table imported with th and td cells says which are headings: only a table without them takes its
         // column headings from its braille format
         val cellsAreKnown = rows.flatMap { it.childElements }
@@ -208,31 +201,50 @@ private fun Iterable<Element>.processTableRows(headerCells: Boolean = false): Li
         })
 }
 
-private fun headerRowFromStairStepTableTN(table: Element): List<org.jsoup.nodes.Element> =
-    (table.previousSibling { it is Element } as? Element)?.let { e ->
-        if (BBX.CONTAINER.TABLETN.isA(e)) {
-            listOf(
-                org.jsoup.nodes.Element("tr").appendChildren(
-                    e.childElements.filter { BBX.BLOCK.isA(it) }.drop(1)
-                        .map { org.jsoup.nodes.Element("th").appendChildren(it.processContent()) })
-            )
-        } else {
-            listOf()
-        }
-    } ?: listOf()
+/** The element next to this one, past the braille formatting elements between them. */
+private fun Element.neighbour(step: Int): Element? {
+    val siblings = (parent as? Element)?.childElements?.filterNot { it.namespaceURI == UTD_NS } ?: return null
+    return siblings.getOrNull(siblings.indexOfFirst { it === this } + step)
+}
 
-private fun headerRowFromLinearTableTN(table: Element): List<org.jsoup.nodes.Element> =
-    (table.previousSibling { it is Element } as? Element)?.let { e ->
-        if (BBX.CONTAINER.TABLETN.isA(e)) {
-            listOf(
-                org.jsoup.nodes.Element("tr").appendChildren(
-                    e.childElements.filter { BBX.BLOCK.isA(it) }.takeLast(1).flatMap { b ->
-                        b.childElements.filter { BBX.SPAN.OTHER.isA(it) }
-                            .map { org.jsoup.nodes.Element("th").appendChildren(it.processContent()) }
-                    }
-                )
-            )
-        } else {
-            listOf()
-        }
-    } ?: listOf()
+/** The headings in a table's transcriber's note: the blocks that hold them, and one element per heading. */
+private data class NoteHeadings(val blocks: List<Element>, val cells: List<Element>)
+
+/**
+ * The column headings a stairstep or linear [table] has in this transcriber's note. A stairstep note has one
+ * block for each, after its first; a linear note has them all in its last block, each in a span.
+ */
+private fun Element.headingsFor(table: Element): NoteHeadings {
+    val blocks = childElements.filter { BBX.BLOCK.isA(it) }
+    val styled = blocks.filter { it.style == "Table TN Heading" }
+    return when {
+        styled.isNotEmpty() -> NoteHeadings(styled, styled)
+        table.getAttributeValue("format") == "stairstep" -> blocks.drop(1).let { NoteHeadings(it, it) }
+        else -> blocks.takeLast(1).filter { b -> b.childElements.any { BBX.SPAN.OTHER.isA(it) } }
+            .let { last -> NoteHeadings(last, last.flatMap { it.childElements }.filter { BBX.SPAN.OTHER.isA(it) }) }
+    }
+}
+
+/** Whether this table's column headings are in its transcriber's note: it has no heading rows of its own. */
+private fun Element.takesHeadingsFromNote(): Boolean = BBX.CONTAINER.TABLE.isA(this) &&
+    getAttributeValue("format") in listOf("stairstep", "linear") &&
+    childElements.none { BBX.CONTAINER.TABLE_ROW.isA(it) && it.rowType == BBX.TableRowType.HEAD }
+
+private fun headerRowFromTableNote(table: Element): List<org.jsoup.nodes.Element> =
+    table.neighbour(-1)?.takeIf { BBX.CONTAINER.TABLETN.isA(it) && table.takesHeadingsFromNote() }
+        ?.headingsFor(table)?.cells.orEmpty()
+        .map { org.jsoup.nodes.Element("th").appendChildren(it.processContent()) }
+        .takeIf { it.isNotEmpty() }
+        ?.let { listOf(org.jsoup.nodes.Element("tr").appendChildren(it)) }
+        .orEmpty()
+
+/** A table's transcriber's note, without the column headings that go in the table itself. */
+private fun Element.processTableNote(): Collection<Node> {
+    val headings = neighbour(1)?.takeIf { it.takesHeadingsFromNote() }?.let { headingsFor(it).blocks }.orEmpty()
+    return transcriberNote(childElements.filterNot { child -> headings.any { it === child } }.flatMap { it.processElement() })
+}
+
+/** [content] in a transcriber's note, unless it is made of transcriber's notes already. */
+internal fun transcriberNote(content: Collection<Node>): Collection<Node> =
+    if (content.all { it is org.jsoup.nodes.Element && it.normalName() == "div" && it.hasClass(TRANSCRIBER_NOTE) }) content
+    else listOf(org.jsoup.nodes.Element("div").addClass(TRANSCRIBER_NOTE).appendChildren(content))
