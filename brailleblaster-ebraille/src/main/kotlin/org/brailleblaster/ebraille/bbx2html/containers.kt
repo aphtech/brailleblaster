@@ -29,6 +29,7 @@ internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.
     BBX.CONTAINER.TABLETN -> processTableNote()
     BBX.CONTAINER.TABLE -> processTable()
     BBX.CONTAINER.IMAGE -> listOf(processImageGroup())
+    BBX.CONTAINER.PRODNOTE -> transcriberNote(processChildren())
     else -> processChildren()
 }
 
