@@ -1,0 +1,103 @@
+/*
+ * Copyright (C) 2025-2026 American Printing House for the Blind
+ *
+ * This program is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation, version 3.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.brailleblaster.ebraille.bbx2html
+
+import nu.xom.Element
+import org.brailleblaster.bbx.BBX
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.body
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.brl
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.containing
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.html
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.page
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.resolvedStyle
+import org.brailleblaster.ebraille.bbx2html.BbxSamples.styled
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+
+/** Blocks that BrailleBlaster styles one by one but that make up one list. */
+class BBX2HTMLListGroupTest {
+    private fun margin(type: BBX.MarginType, style: String, vararg content: Element) =
+        BBX.BLOCK.MARGIN.create(type).resolvedStyle(style).containing(*content)
+
+    private fun list(type: BBX.ListType, vararg children: Element) = BBX.CONTAINER.LIST.create(type).containing(*children)
+
+    private fun item(text: String, style: String = "L1-3") =
+        BBX.BLOCK.LIST_ITEM.create().resolvedStyle(style).containing(brl(text))
+
+    private fun pageHtml(braille: String, print: String) = "<span role=\"doc-pagebreak\" aria-label=\"$print\">⠼$braille</span>"
+
+    private fun exercise(style: String, text: String) = margin(BBX.MarginType.EXERCISE, style, brl(text))
+
+    @Test
+    fun exercisesAreOneNestedList() {
+        assertEquals(
+            html(exercise("E1-5", "a"), exercise("E3-5", "b"), exercise("E3-5", "c"), exercise("E1-5", "d"), body("e")),
+            "<ul class=\"exercise\"><li>⠁<ul><li>⠃</li><li>⠉</li></ul></li><li>⠙</li></ul><p>⠑</p>"
+        )
+    }
+
+    @Test
+    fun exerciseItemStyleIsInTheList() {
+        assertEquals(html(styled("Exercise Item", "a")), "<ul class=\"exercise\"><li>⠁</li></ul>")
+    }
+
+    @Test
+    fun exercisesInAListContainerAreOneList() {
+        assertEquals(
+            html(list(BBX.ListType.NORMAL, exercise("E1-3", "a"), exercise("E1-3", "b"))), "<ul class=\"exercise\"><li>⠁</li><li>⠃</li></ul>"
+        )
+        assertEquals(
+            html(list(BBX.ListType.NORMAL, item("a", "E1-3"), item("b", "E1-3"))), "<ul class=\"exercise\"><li>⠁</li><li>⠃</li></ul>"
+        )
+    }
+
+    @Test
+    fun listStartingAtTheSecondLevelHasNoEmptyItem() {
+        assertEquals(
+            html(exercise("E3-5", "a"), exercise("E1-5", "b")), "<ul class=\"exercise\"><li>⠁</li><li>⠃</li></ul>"
+        )
+    }
+
+    @Test
+    fun pageBetweenEntriesKeepsThemInOneList() {
+        assertEquals(
+            html(exercise("E1-3", "a"), page("b"), exercise("E1-3", "c")),
+            "<ul class=\"exercise\"><li>⠁${pageHtml("⠃", "b")}</li><li>⠉</li></ul>"
+        )
+    }
+
+    @Test
+    fun pageAfterTheLastEntryFollowsTheList() {
+        assertEquals(
+            html(exercise("E1-3", "a"), page("b"), body("c")),
+            "<ul class=\"exercise\"><li>⠁</li></ul>${pageHtml("⠃", "b")}<p>⠉</p>"
+        )
+    }
+
+    @Test
+    fun normalListIsWrittenAsBefore() {
+        assertEquals(
+            html(list(BBX.ListType.NORMAL, item("a"), item("b"))), "<ul style=\"list-style-type: none\"><li>⠁</li><li>⠃</li></ul>"
+        )
+    }
+
+    @Test
+    fun depthsCountOnlyTheLevelsInUse() {
+        assertEquals(nestingDepths(listOf(0, 1, 2, 0)), listOf(0, 1, 2, 0))
+        assertEquals(nestingDepths(listOf(1, 1, 0, 1)), listOf(0, 0, 0, 1))
+        assertEquals(nestingDepths(listOf(0, 3, 3, 1)), listOf(0, 1, 1, 1))
+    }
+}

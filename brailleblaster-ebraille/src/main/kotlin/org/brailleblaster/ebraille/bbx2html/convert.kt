@@ -84,7 +84,7 @@ internal fun org.jsoup.nodes.Element.resolveSourceIds() {
 internal val Element.style: String?
     get() = getAttributeValue(UTDElements.UTD_STYLE_ATTRIB) ?: BBX._ATTRIB_OVERRIDE_STYLE.getOptional(this).orElse(null)
 
-internal fun Element.processChildren(): Collection<Node> = childElements.flatMap { it.processElement() }
+internal fun Element.processChildren(): Collection<Node> = childElements.processSiblings()
 
 /** This element, written as one of a section's or container's children. */
 internal fun Element.processElement(): Collection<Node> = when (BBX.getTypeOrNull(this)) {

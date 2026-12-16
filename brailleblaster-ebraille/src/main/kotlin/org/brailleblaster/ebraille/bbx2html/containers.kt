@@ -17,9 +17,6 @@ package org.brailleblaster.ebraille.bbx2html
 
 import nu.xom.Element
 import org.brailleblaster.bbx.BBX
-import org.brailleblaster.ebraille.ListItem
-import org.brailleblaster.ebraille.toHtml
-import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
 import org.jsoup.nodes.Node
 
@@ -49,68 +46,6 @@ private fun Element.processSidebar(): org.jsoup.nodes.Element =
 /** An image group: its image, when it has one of its own, then its description and caption. */
 private fun Element.processImageGroup(): org.jsoup.nodes.Element =
     org.jsoup.nodes.Element("figure").appendChildren(listOfNotNull(imageElement()) + processChildren())
-
-/**
- * A list item with what sits between it and the next item: page numbers, images and other blocks that
- * import left in the list. HTML allows only items straight inside a list, so they join the item before them.
- */
-private data class ListEntry(val item: Element, val following: List<Element> = listOf())
-
-/** The list's items, each with what follows it, and what comes before the first item. */
-private fun Element.listEntries(): Pair<List<Element>, List<ListEntry>> {
-    val leading = childElements.takeWhile { !BBX.BLOCK.LIST_ITEM.isA(it) }
-    val entries = childElements.drop(leading.size).fold(listOf<ListEntry>()) { acc, child ->
-        if (BBX.BLOCK.LIST_ITEM.isA(child)) acc + ListEntry(child)
-        else acc.dropLast(1) + acc.last().let { it.copy(following = it.following + child) }
-    }
-    return leading to entries
-}
-
-/** A block import made only to hold a page number, which needs no paragraph of its own. */
-private fun Element.onlyPageNum(): Element? =
-    childElements.filterNot { it.namespaceURI == UTD_NS }.singleOrNull()
-        ?.takeIf { BBX.BLOCK.DEFAULT.isA(this) && BBX.SPAN.PAGE_NUM.isA(it) }
-
-/** Something import left in a list that isn't an item: a page number, an image or a block. */
-private fun Element.processListContent(): Collection<Node> =
-    onlyPageNum()?.let { listOf(it.processPageNum()) } ?: processElement()
-
-/**
- * What comes before a list's first item, written before the list. A list's own heading (`hd` in the print
- * book) names the list, so it is a paragraph, not a heading of the book's structure.
- */
-private fun Element.processListLead(): Collection<Node> =
-    if (BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(this).orElse(null) == "hd") processParagraph() else processListContent()
-
-/**
- * [items] made from [entry]'s list item, with what follows the item at the end of the last. An item with
- * no text still gets a [fallbackTag] element to hold what follows it.
- */
-private fun withFollowing(entry: ListEntry, fallbackTag: String, items: Collection<org.jsoup.nodes.Element>): Collection<org.jsoup.nodes.Element> {
-    val following = entry.following.flatMap { it.processListContent() }
-    return items.ifEmpty { if (following.isEmpty()) items else listOf(org.jsoup.nodes.Element(fallbackTag)) }
-        .also { it.lastOrNull()?.appendChildren(following) }
-}
-
-private fun Element.processList(): Collection<Node> {
-    val (leading, entries) = listEntries()
-    val items = entries.map { ListItem(it, it.item.getAttributeValue("itemLevel", BB_NS)?.toIntOrNull() ?: 0) }
-    val list = when (BBX.CONTAINER.LIST.ATTRIB_LIST_TYPE.get(this)) {
-        BBX.ListType.DEFINITION -> items.toHtml(
-            level = 0,
-            containerFactory = { org.jsoup.nodes.Element("dl") }
-        ) {
-            withFollowing(it.element, "dd", it.element.item.processDefinitionListItem())
-        }
-        else -> items.toHtml(
-            level = 0,
-            containerFactory = { org.jsoup.nodes.Element("ul").attr("style", "list-style-type: none") }
-        ) {
-            withFollowing(it.element, "li", it.element.item.processBlock())
-        }
-    }
-    return leading.flatMap { it.processListLead() } + listOfNotNull(list.takeIf { entries.isNotEmpty() })
-}
 
 /**
  * A table: its caption, then its header rows in `thead`, its body rows in `tbody` and its footer rows in
@@ -243,7 +178,7 @@ private fun headerRowFromTableNote(table: Element): List<org.jsoup.nodes.Element
 /** A table's transcriber's note, without the column headings that go in the table itself. */
 private fun Element.processTableNote(): Collection<Node> {
     val headings = neighbour(1)?.takeIf { it.takesHeadingsFromNote() }?.let { headingsFor(it).blocks }.orEmpty()
-    return transcriberNote(childElements.filterNot { child -> headings.any { it === child } }.flatMap { it.processElement() })
+    return transcriberNote(childElements.filterNot { child -> headings.any { it === child } }.processSiblings())
 }
 
 /** [content] in a transcriber's note, unless it is made of transcriber's notes already. */
