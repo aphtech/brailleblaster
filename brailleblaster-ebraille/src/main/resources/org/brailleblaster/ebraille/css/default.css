@@ -61,7 +61,8 @@ p {
   margin-left: 0;
 }
 
-p.left-justified {
+p.left-justified,
+p.left-aligned {
   /* Blocked paragraph (1-1): no first-line indent. Blank line precedes it
      (Formats §1.9.3 / Appendix C), except when it directly follows a
      cell-5 or cell-7 heading, which already carries its own leading
@@ -71,9 +72,26 @@ p.left-justified {
 }
 
 h2 + p.left-justified,
-h3 + p.left-justified {
+h3 + p.left-justified,
+h2 + p.left-aligned,
+h3 + p.left-aligned {
   margin-top: 0;
 }
+
+p.hanging {
+  /* 1-3: first line in cell 1, runover in cell 3. */
+  text-indent: -2ch;
+  margin-left: 2ch;
+}
+
+p.directions {
+  /* Directions for exercises: blocked in cell 5, kept with the exercises. */
+  text-indent: 0;
+  margin-left: 4ch;
+  margin-top: 1rem;
+  break-after: avoid;
+}
+
 /* --------------------------------------------------------------------------
    Lists (ul / ol) — Formats §8.3 (simple), §8.5 (nested)
    Formula: for a list whose deepest nesting is D levels, EVERY entry in the
@@ -284,6 +302,11 @@ ol.toc li:has(> span + span) > ol {
   flex-basis: 100%;
   order: 99;
 }
+/* A print page break after the entry, on a line of its own before any subentries. */
+ol.toc li:has(> span + span) > div {
+  flex-basis: 100%;
+  order: 98;
+}
 
 /* Guide dots (dot 5 = ⠐) between the title and the page number, per §2.10.7a:
    preceded and followed by a blank cell. This is a SINGLE fill item sitting
@@ -474,6 +497,9 @@ ul.footnotes::before {
    TN indicators (⠈⠨⠣ / ⠈⠨⠜) are already embedded as literal content, same
    as span.transcriber-note — CSS only handles the 7-5 block margins.
    -------------------------------------------------------------------------- */
+div.transcriber-note > p {
+  text-indent: inherit; /* the note sets the margins of its paragraphs */
+}
 div.transcriber-note {
   text-indent: 2ch;  /* first line at cell 7 (6ch offset) = margin-left(4ch)
                          + text-indent(2ch) */
@@ -532,4 +558,84 @@ h3 + div[type="⠶"] {
 }
 h1:has(+ div[type="⠶"]) {
   margin-bottom: 0;
+}
+
+/* --------------------------------------------------------------------------
+   aside — BrailleBlaster's Sidebar style: set off by blank lines, with no
+   box lines.
+   -------------------------------------------------------------------------- */
+aside {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+/* --------------------------------------------------------------------------
+   [role="doc-footnote"] — a footnote where it stands in the text, Formats
+   §16: 1-3 margins. The reference mark is literal content. Endnotes, in a
+   section[role="doc-endnotes"], have the same margins.
+   -------------------------------------------------------------------------- */
+p[role="doc-footnote"],
+[role="doc-footnote"] > p,
+[role="doc-endnotes"] > div > p {
+  text-indent: -2ch;
+  margin-left: 2ch;
+}
+
+/* --------------------------------------------------------------------------
+   dl.glossary — Formats §21: a term in cell 1 with its definition after it
+   on the same line, and runover in cell 3. Each term starts a new line.
+   -------------------------------------------------------------------------- */
+dl.glossary {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  padding-left: 2ch;
+}
+dl.glossary dl {
+  padding-left: 2ch;
+}
+dl.glossary dt {
+  float: left;
+  clear: left;
+  margin-left: -2ch;
+  margin-right: 1ch;
+}
+
+/* --------------------------------------------------------------------------
+   Line numbers — span.linenum is empty; its aria-label is the number in
+   braille. Formats §15. The rules are the styling best practices' example
+   for prose: the number floats into four cells kept free at the right.
+   -------------------------------------------------------------------------- */
+.linenum.prose,
+.linenum.poetry {
+  padding-right: 4ch;
+}
+span.linenum::after {
+  content: attr(aria-label);
+  float: right;
+  clear: right;
+  margin-left: 2ch;
+  text-indent: 0;
+}
+.linenum.prose span.linenum::after,
+.linenum.poetry span.linenum::after {
+  margin-right: -4ch; /* into the free cells */
+}
+/* A gap of three cells where a print line starts within a braille line. The
+   selector is not standard CSS (the best practices use it for want of one);
+   a reader that doesn't know it shows no gap. */
+.linenum.prose span.linenum:not(:-moz-first-node)::before {
+  content: " \A0 ";
+}
+
+/* --------------------------------------------------------------------------
+   .box.nemeth — a box all in Nemeth. Its begin (⠸⠩) and end (⠸⠱) indicators
+   are in the box lines, not in the text, as in the styling best practices.
+   -------------------------------------------------------------------------- */
+div.box.nemeth::before {
+  content: "⠸⠩ ⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶⠶";
+}
+div.box.nemeth::after {
+  display: flex;
+  justify-content: flex-end; /* a line too long for the reader loses its start, not the indicator */
+  content: "⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛ ⠸⠱";
 }

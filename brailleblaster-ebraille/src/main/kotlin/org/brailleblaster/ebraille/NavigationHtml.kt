@@ -15,6 +15,7 @@
  */
 package org.brailleblaster.ebraille
 
+import org.brailleblaster.ebraille.bbx2html.nestingDepths
 import org.brailleblaster.utd.ITranslationEngine
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -31,8 +32,8 @@ private const val PAGE_BREAKS = """span[role="doc-pagebreak"]"""
 // The classes of a box's div, as BBX2HTML writes it
 private val BOX_CLASSES = setOf("box", "full-box")
 
-/** A heading in a box heads a sidebar, not a part of the book, so the contents leave it out. */
-private fun Element.isInBox(): Boolean = parents().any { it.tagName() == "div" && it.classNames().any(BOX_CLASSES::contains) }
+/** A heading in a box or an aside heads a sidebar, not a part of the book, so the contents leave it out. */
+private fun Element.isInBox(): Boolean = parents().any { it.tagName() == "aside" || it.tagName() == "div" && it.classNames().any(BOX_CLASSES::contains) }
 
 private class IdGenerator {
     private val generatorMap = mutableMapOf<String, Iterator<Long>>()
@@ -56,14 +57,14 @@ object NavigationHtml {
         html.title(title)
         language?.let { html.selectFirst("html")?.attr("lang", it)?.attr("xml:lang", it) }
         html.body().appendChild(Element("h1").appendText(titleBrl))
-        html.body().appendChild(createHeadingsList(docs, headingBrl = translateToBraille("Table of contents", translationEngine)))
+        html.body().appendChild(createHeadingsList(docs, titleBrl, headingBrl = translateToBraille("Table of contents", translationEngine)))
         // A navigation list may not be empty, so a book without print pages has no page list
         if (docs.any { it.document.selectFirst(PAGE_BREAKS) != null }) {
             html.body().appendChild(createPageList(docs, headingBrl = translateToBraille("List of pages", translationEngine)))
         }
         return html
     }
-    private fun createHeadingsList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠞⠁⠼ ⠷ ⠒⠞⠢⠞⠎"): Element = Element("nav").attr("role", "doc-toc").attr("aria-label", "Contents").attr("epub:type", "toc").appendChild(Element("h2").appendText(headingBrl)).apply {
+    private fun createHeadingsList(docs: Iterable<XHtmlItem>, titleBrl: String, headingBrl: String = "⠠⠞⠁⠼ ⠷ ⠒⠞⠢⠞⠎"): Element = Element("nav").attr("role", "doc-toc").attr("aria-label", "Contents").attr("epub:type", "toc").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()
         val headings = docs.flatMap { doc -> doc.document.select(HEADINGS_LEVEL_MAP.keys.joinToString(separator = ", ")).filterNot { it.isInBox() }.map {
             if (it.id().isEmpty()) {
@@ -71,7 +72,14 @@ object NavigationHtml {
             }
             ListItem(ElementRef(doc.path, it), HEADINGS_LEVEL_MAP.getOrDefault(it.tagName(), 0))
         } }
-        appendChild(headings.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text()))) }))
+        val depths = nestingDepths(headings.map { it.level })
+        val entries = headings.zip(depths) { heading, depth -> heading.copy(level = depth) }
+        val contents = entries.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text()))) })
+        // A navigation list may not be empty, so a book without headings has one entry for the whole book
+        if (entries.isEmpty()) docs.firstOrNull()?.let {
+            contents.appendChild(Element("li").appendChild(Element("a").attr("href", it.path).appendText(titleBrl)))
+        }
+        appendChild(contents)
     }
     private fun createPageList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠇⠊⠌ ⠷ ⠏⠁⠛⠑⠎"): Element = Element("nav").attr("role", "doc-pagelist").attr("epub:type", "page-list").attr("aria-label", "Page list").attr("hidden", "").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()

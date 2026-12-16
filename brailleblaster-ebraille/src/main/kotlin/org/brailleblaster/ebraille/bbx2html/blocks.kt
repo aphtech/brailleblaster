@@ -27,7 +27,7 @@ internal fun Element.processBlock(): Collection<org.jsoup.nodes.Element> = when 
     BBX.BLOCK.LIST_ITEM -> processParagraph(tag = "li")
     BBX.BLOCK.PAGE_NUM -> listOf(processPageNum())
     BBX.BLOCK.IMAGE_PLACEHOLDER -> listOfNotNull(placeholderImageElement()) + processParagraph()
-    BBX.BLOCK.DEFAULT -> processParagraph()
+    BBX.BLOCK.DEFAULT, BBX.BLOCK.MARGIN -> processStyle()
     else -> processParagraph()
 }
 
@@ -61,7 +61,7 @@ private val LEVEL_SECTION = Regex("""level([1-8])""")
  */
 private fun Element.printHeadingLevel(): Int? {
     val element = BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(this).orElse(null) ?: return null
-    if (IMPORTED_HEADING_STYLES[element] != style) return null
+    if (element !in IMPORTED_HEADING_STYLES || IMPORTED_HEADING_STYLES[element] != style) return null
     return when (element) {
         "h1", "bridgehead" -> 1
         "hd" -> generateSequence(parent as? Element) { it.parent as? Element }
@@ -70,6 +70,17 @@ private fun Element.printHeadingLevel(): Int? {
         else -> element.removePrefix("h").toInt()
     }.coerceAtMost(6)
 }
+
+/** The styles of headings, with the HTML heading of each. */
+private val HEADING_TAGS = mapOf(
+    "Centered Heading" to "h1", "Cell 5 Heading" to "h2", "Cell 7 Heading" to "h3",
+    "TOC Centered Heading" to "h1", "TOC Centered Heading NB" to "h1",
+    "TOC Cell 5 Heading" to "h2", "TOC Cell 7 Heading" to "h3",
+    "TPage Heading" to "h1", "Special Symbol Heading" to "h2",
+)
+internal val HEADING_STYLES: Set<String> = HEADING_TAGS.keys
+
+internal const val FOOTNOTE_ROLE = "doc-footnote"
 
 // The class the eBraille tagging best practices reserve for a transcriber's note, on a span or a div
 internal const val TRANSCRIBER_NOTE = "transcriber-note"
@@ -81,14 +92,23 @@ private fun Element.onlyTranscriberNote(): Element? = childElements.singleOrNull
 
 private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printHeadingLevel()?.let { processParagraph(tag = "h$it") }
     ?: onlyTranscriberNote()?.let { note -> note.processParagraph(tag = "div", attributes = mapOf("class" to TRANSCRIBER_NOTE)) }
+    ?: HEADING_TAGS[style]?.let { processParagraph(tag = it) }
     ?: when (style) {
-    "Centered Heading" -> processParagraph(tag = "h1")
-    "Cell 5 Heading" -> processParagraph(tag = "h2")
-    "Cell 7 Heading" -> processParagraph(tag = "h3")
     "Blocked Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "left-justified"))
     "Centered Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "centered"))
+    "1-1", "Blocked Text Skip" -> processParagraph(attributes = mapOf("class" to "left-aligned"))
+    "1-3" -> processParagraph(attributes = mapOf("class" to "hanging"))
+    "Directions", "Directions 7-5" -> processParagraph(attributes = mapOf("class" to "directions"))
+    "Footnote" -> processParagraph(attributes = if (isInNote()) mapOf() else mapOf("role" to FOOTNOTE_ROLE))
+    "Line Number" -> listOfNotNull(lineNumberElement())
+    "TRNote", "Transcriber Notes TPage Element" ->
+        transcriberNote(processParagraph()).filterIsInstance<org.jsoup.nodes.Element>()
     else -> processParagraph()
 }
+
+/** Whether a note around this block has the note's role already. */
+private fun Element.isInNote(): Boolean =
+    generateSequence(parent as? Element) { it.parent as? Element }.any { BBX.CONTAINER.NOTE.isA(it) }
 
 internal fun Element.processParagraph(
     tag: String = "p",
@@ -134,3 +154,21 @@ internal fun Element.processDefinitionListItem(): List<org.jsoup.nodes.Element> 
             )
         }
     }.also { it.firstOrNull()?.let { elem -> processLinkId { elem } } }
+
+/**
+ * A glossary entry's terms and definitions. In a definition list the terms are marked. A glossary style
+ * outside one may start with a guide word instead, and a block of the term style is all term.
+ */
+internal fun Element.processGlossaryEntry(): List<org.jsoup.nodes.Element> {
+    val children = childElements
+    val guideWords = children.takeWhile { BBX.SPAN.GUIDEWORD.isA(it) }
+    return when {
+        style == "Base Glossary Term" -> processParagraph(tag = "dt").toList()
+        guideWords.isEmpty() || children.any { BBX.SPAN.DEFINITION_TERM.isA(it) } ->
+            processDefinitionListItem().filter { it.childNodeSize() > 0 }
+        else -> (guideWords.flatMap { it.processParagraph(tag = "dt") } + listOfNotNull(
+            children.drop(guideWords.size).flatMap { it.processContent() }.takeIf { it.isNotEmpty() }
+                ?.let { org.jsoup.nodes.Element("dd").appendChildren(it) }
+        )).also { items -> items.firstOrNull()?.let { processLinkId { it } } }
+    }
+}

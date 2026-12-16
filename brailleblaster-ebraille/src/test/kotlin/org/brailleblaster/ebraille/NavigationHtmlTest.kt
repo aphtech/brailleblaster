@@ -20,10 +20,26 @@ import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
 class NavigationHtmlTest {
-    private fun contents(body: String): List<String> {
+    private fun contentsList(body: String): org.jsoup.nodes.Element {
         val doc = XHtmlItem("document0.html", Jsoup.parse("<html><body>$body</body></html>"))
         return NavigationHtml.createNavigationHtml(listOf(doc), title = "Sample", translationEngine = mockTranslationEngine())
-            .select("nav[role=doc-toc] li > a").map { it.text() }
+            .selectFirst("nav[role=doc-toc] > ol")!!
+    }
+
+    private fun contents(body: String): List<String> = contentsList(body).select("li > a").map { it.text() }
+
+    /** EPUB allows only list items that start with a link or a label. */
+    @Test
+    fun skippedHeadingLevelsMakeNoEmptyEntries() {
+        val list = contentsList("<h2>Preface</h2><h1>Chapter</h1><h3>Section</h3><h2>Review</h2>")
+        assertEquals(list.select("li").filter { it.firstElementChild()?.normalName() != "a" }.size, 0)
+        assertEquals(list.select("> li > a").map { it.text() }, listOf("Preface", "Chapter"))
+        assertEquals(list.select("> li > ol > li > a").map { it.text() }, listOf("Section", "Review"))
+    }
+
+    @Test
+    fun bookWithoutHeadingsHasOneEntry() {
+        assertEquals(contentsList("<p>Text</p>").html(), "<li><a href=\"document0.html\">⠭</a></li>")
     }
 
     @Test

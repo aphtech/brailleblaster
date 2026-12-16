@@ -17,19 +17,18 @@ package org.brailleblaster.ebraille.bbx2html
 
 import nu.xom.Element
 import org.brailleblaster.bbx.BBX
-import org.brailleblaster.ebraille.ListItem
-import org.brailleblaster.ebraille.toHtml
-import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
-import org.brailleblaster.utils.xom.previousSibling
 import org.jsoup.nodes.Node
 
 internal fun Element.processContainer(): Collection<Node> = when (BBX.CONTAINER.getSubType(this)) {
-    BBX.CONTAINER.BOX -> listOf(processBox())
+    BBX.CONTAINER.BOX -> listOf(if (style == "Sidebar") processSidebar() else processBox())
     BBX.CONTAINER.LIST -> processList()
-    BBX.CONTAINER.TABLETN -> listOf()
+    BBX.CONTAINER.TABLETN -> processTableNote()
     BBX.CONTAINER.TABLE -> processTable()
     BBX.CONTAINER.IMAGE -> listOf(processImageGroup())
+    BBX.CONTAINER.PRODNOTE -> transcriberNote(processChildren())
+    BBX.CONTAINER.NOTE -> wrap(processChildren(), "div") { attr("role", FOOTNOTE_ROLE) }
+    BBX.CONTAINER.PROSE -> wrap(processChildren(), "div") { addClass("linenum").addClass("prose") }
     else -> processChildren()
 }
 
@@ -39,73 +38,16 @@ private fun Element.processBox(): org.jsoup.nodes.Element {
         else -> "\u2836" to "box"
     }
     return org.jsoup.nodes.Element("div").addClass(cssClass).attr("type", boxSymbol).appendChildren(processChildren())
+        .also { if (cssClass == "box") it.markNemethBox() }
 }
+
+/** BrailleBlaster's Sidebar style has no box lines, so it is no box. */
+private fun Element.processSidebar(): org.jsoup.nodes.Element =
+    org.jsoup.nodes.Element("aside").appendChildren(processChildren())
 
 /** An image group: its image, when it has one of its own, then its description and caption. */
 private fun Element.processImageGroup(): org.jsoup.nodes.Element =
     org.jsoup.nodes.Element("figure").appendChildren(listOfNotNull(imageElement()) + processChildren())
-
-/**
- * A list item with what sits between it and the next item: page numbers, images and other blocks that
- * import left in the list. HTML allows only items straight inside a list, so they join the item before them.
- */
-private data class ListEntry(val item: Element, val following: List<Element> = listOf())
-
-/** The list's items, each with what follows it, and what comes before the first item. */
-private fun Element.listEntries(): Pair<List<Element>, List<ListEntry>> {
-    val leading = childElements.takeWhile { !BBX.BLOCK.LIST_ITEM.isA(it) }
-    val entries = childElements.drop(leading.size).fold(listOf<ListEntry>()) { acc, child ->
-        if (BBX.BLOCK.LIST_ITEM.isA(child)) acc + ListEntry(child)
-        else acc.dropLast(1) + acc.last().let { it.copy(following = it.following + child) }
-    }
-    return leading to entries
-}
-
-/** A block import made only to hold a page number, which needs no paragraph of its own. */
-private fun Element.onlyPageNum(): Element? =
-    childElements.filterNot { it.namespaceURI == UTD_NS }.singleOrNull()
-        ?.takeIf { BBX.BLOCK.DEFAULT.isA(this) && BBX.SPAN.PAGE_NUM.isA(it) }
-
-/** Something import left in a list that isn't an item: a page number, an image or a block. */
-private fun Element.processListContent(): Collection<Node> =
-    onlyPageNum()?.let { listOf(it.processPageNum()) } ?: processElement()
-
-/**
- * What comes before a list's first item, written before the list. A list's own heading (`hd` in the print
- * book) names the list, so it is a paragraph, not a heading of the book's structure.
- */
-private fun Element.processListLead(): Collection<Node> =
-    if (BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(this).orElse(null) == "hd") processParagraph() else processListContent()
-
-/**
- * [items] made from [entry]'s list item, with what follows the item at the end of the last. An item with
- * no text still gets a [fallbackTag] element to hold what follows it.
- */
-private fun withFollowing(entry: ListEntry, fallbackTag: String, items: Collection<org.jsoup.nodes.Element>): Collection<org.jsoup.nodes.Element> {
-    val following = entry.following.flatMap { it.processListContent() }
-    return items.ifEmpty { if (following.isEmpty()) items else listOf(org.jsoup.nodes.Element(fallbackTag)) }
-        .also { it.lastOrNull()?.appendChildren(following) }
-}
-
-private fun Element.processList(): Collection<Node> {
-    val (leading, entries) = listEntries()
-    val items = entries.map { ListItem(it, it.item.getAttributeValue("itemLevel", BB_NS)?.toIntOrNull() ?: 0) }
-    val list = when (BBX.CONTAINER.LIST.ATTRIB_LIST_TYPE.get(this)) {
-        BBX.ListType.DEFINITION -> items.toHtml(
-            level = 0,
-            containerFactory = { org.jsoup.nodes.Element("dl") }
-        ) {
-            withFollowing(it.element, "dd", it.element.item.processDefinitionListItem())
-        }
-        else -> items.toHtml(
-            level = 0,
-            containerFactory = { org.jsoup.nodes.Element("ul").attr("style", "list-style-type: none") }
-        ) {
-            withFollowing(it.element, "li", it.element.item.processBlock())
-        }
-    }
-    return leading.flatMap { it.processListLead() } + listOfNotNull(list.takeIf { entries.isNotEmpty() })
-}
 
 /**
  * A table: its caption, then its header rows in `thead`, its body rows in `tbody` and its footer rows in
@@ -121,13 +63,7 @@ private fun Element.processTable(): List<org.jsoup.nodes.Element> =
         val tableFormat = getAttributeValue("format")
         val rows = childElements.filter { BBX.CONTAINER.TABLE_ROW.isA(it) }
         val rowsOf = { type: BBX.TableRowType -> rows.filter { it.rowType == type } }
-        val headRows = rowsOf(BBX.TableRowType.HEAD).processTableRows(headerCells = true).ifEmpty {
-            when (tableFormat) {
-                "stairstep" -> headerRowFromStairStepTableTN(this)
-                "linear" -> headerRowFromLinearTableTN(this)
-                else -> listOf()
-            }
-        }
+        val headRows = rowsOf(BBX.TableRowType.HEAD).processTableRows(headerCells = true).ifEmpty { headerRowFromTableNote(this) }
         // A table imported with th and td cells says which are headings: only a table without them takes its
         // column headings from its braille format
         val cellsAreKnown = rows.flatMap { it.childElements }
@@ -204,31 +140,87 @@ private fun Iterable<Element>.processTableRows(headerCells: Boolean = false): Li
         })
 }
 
-private fun headerRowFromStairStepTableTN(table: Element): List<org.jsoup.nodes.Element> =
-    (table.previousSibling { it is Element } as? Element)?.let { e ->
-        if (BBX.CONTAINER.TABLETN.isA(e)) {
-            listOf(
-                org.jsoup.nodes.Element("tr").appendChildren(
-                    e.childElements.filter { BBX.BLOCK.isA(it) }.drop(1)
-                        .map { org.jsoup.nodes.Element("th").appendChildren(it.processContent()) })
-            )
-        } else {
-            listOf()
-        }
-    } ?: listOf()
+/** The element next to this one, past the braille formatting elements between them. */
+private fun Element.neighbour(step: Int): Element? {
+    val siblings = (parent as? Element)?.childElements?.filterNot { it.namespaceURI == UTD_NS } ?: return null
+    return siblings.getOrNull(siblings.indexOfFirst { it === this } + step)
+}
 
-private fun headerRowFromLinearTableTN(table: Element): List<org.jsoup.nodes.Element> =
-    (table.previousSibling { it is Element } as? Element)?.let { e ->
-        if (BBX.CONTAINER.TABLETN.isA(e)) {
-            listOf(
-                org.jsoup.nodes.Element("tr").appendChildren(
-                    e.childElements.filter { BBX.BLOCK.isA(it) }.takeLast(1).flatMap { b ->
-                        b.childElements.filter { BBX.SPAN.OTHER.isA(it) }
-                            .map { org.jsoup.nodes.Element("th").appendChildren(it.processContent()) }
-                    }
-                )
-            )
-        } else {
-            listOf()
-        }
-    } ?: listOf()
+/** The headings in a table's transcriber's note: the blocks that hold them, and one element per heading. */
+private data class NoteHeadings(val blocks: List<Element>, val cells: List<Element>)
+
+/**
+ * The column headings a stairstep or linear [table] has in this transcriber's note. A stairstep note has one
+ * block for each, after its first; a linear note has them all in its last block, each in a span.
+ */
+private fun Element.headingsFor(table: Element): NoteHeadings {
+    val blocks = childElements.filter { BBX.BLOCK.isA(it) }
+    val styled = blocks.filter { it.style == "Table TN Heading" }
+    return when {
+        styled.isNotEmpty() -> NoteHeadings(styled, styled)
+        table.getAttributeValue("format") == "stairstep" -> blocks.drop(1).let { NoteHeadings(it, it) }
+        else -> blocks.takeLast(1).filter { b -> b.childElements.any { BBX.SPAN.OTHER.isA(it) } }
+            .let { last -> NoteHeadings(last, last.flatMap { it.childElements }.filter { BBX.SPAN.OTHER.isA(it) }) }
+    }
+}
+
+/** Whether this table's column headings are in its transcriber's note: it has no heading rows of its own. */
+private fun Element.takesHeadingsFromNote(): Boolean = BBX.CONTAINER.TABLE.isA(this) &&
+    getAttributeValue("format") in listOf("stairstep", "linear") &&
+    childElements.none { BBX.CONTAINER.TABLE_ROW.isA(it) && it.rowType == BBX.TableRowType.HEAD }
+
+private fun headerRowFromTableNote(table: Element): List<org.jsoup.nodes.Element> =
+    table.neighbour(-1)?.takeIf { BBX.CONTAINER.TABLETN.isA(it) && table.takesHeadingsFromNote() }
+        ?.headingsFor(table)?.cells.orEmpty()
+        .map { org.jsoup.nodes.Element("th").appendChildren(it.processContent()) }
+        .takeIf { it.isNotEmpty() }
+        ?.let { listOf(org.jsoup.nodes.Element("tr").appendChildren(it)) }
+        .orEmpty()
+
+/** A table's transcriber's note, without the column headings that go in the table itself. */
+private fun Element.processTableNote(): Collection<Node> {
+    val headings = neighbour(1)?.takeIf { it.takesHeadingsFromNote() }?.let { headingsFor(it).blocks }.orEmpty()
+    return transcriberNote(childElements.filterNot { child -> headings.any { it === child } }.processSiblings())
+}
+
+/** [content] in a transcriber's note, unless it is made of transcriber's notes already. */
+internal fun transcriberNote(content: Collection<Node>): Collection<Node> =
+    if (content.all { it is org.jsoup.nodes.Element && it.normalName() == "div" && it.hasClass(TRANSCRIBER_NOTE) }) content
+    else listOf(org.jsoup.nodes.Element("div").addClass(TRANSCRIBER_NOTE).appendChildren(content))
+
+/** [content] in a new [tag] element set up by [setUp], or nothing when there is no content. */
+private fun wrap(content: Collection<Node>, tag: String, setUp: org.jsoup.nodes.Element.() -> Unit = {}): Collection<Node> =
+    if (content.isEmpty()) listOf() else listOf(org.jsoup.nodes.Element(tag).apply(setUp).appendChildren(content))
+
+private val ENDNOTE_CLASSES = setOf("endnote", "endnotes", "rearnote", "rearnotes")
+
+/** Whether this is a note the print book collects at its end: its class says so, or it is in the rear matter. */
+internal fun Element.isEndnote(): Boolean {
+    if (!BBX.CONTAINER.NOTE.isA(this)) return false
+    val classes = getAttributeValue("class").orEmpty().split(' ')
+    return when {
+        classes.any(ENDNOTE_CLASSES::contains) -> true
+        "footnote" in classes -> false
+        else -> generateSequence(parent as? Element) { it.parent as? Element }
+            .any { BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(it).orElse(null) == "rearmatter" }
+    }
+}
+
+private const val NEMETH_BEGIN = "⠸⠩"
+private const val NEMETH_END = "⠸⠱"
+
+/**
+ * Makes this a Nemeth box when one Nemeth passage fills it. The standard puts that passage's begin and end
+ * indicators in the box lines, where the stylesheet draws them, so they leave the text.
+ */
+private fun org.jsoup.nodes.Element.markNemethBox() {
+    val texts = nodeStream(org.jsoup.nodes.TextNode::class.java).toList().filterNot { it.isBlank }
+    val text = texts.joinToString(separator = "") { it.wholeText }.trim()
+    val isOnePassage = text.startsWith(NEMETH_BEGIN) && text.lastIndexOf(NEMETH_BEGIN) == 0 &&
+        text.endsWith(NEMETH_END) && text.indexOf(NEMETH_END) == text.length - NEMETH_END.length
+    if (!isOnePassage || !texts.first().wholeText.trimStart().startsWith(NEMETH_BEGIN) || !texts.last().wholeText.trimEnd().endsWith(NEMETH_END)) return
+    addClass("nemeth")
+    texts.first().let { it.text(it.wholeText.trimStart().removePrefix(NEMETH_BEGIN).trimStart()) }
+    texts.last().let { it.text(it.wholeText.trimEnd().removeSuffix(NEMETH_END).trimEnd()) }
+    setOf(texts.first(), texts.last()).filter { it.wholeText.isEmpty() }.forEach { it.removeWithEmptyParents(this) }
+}
