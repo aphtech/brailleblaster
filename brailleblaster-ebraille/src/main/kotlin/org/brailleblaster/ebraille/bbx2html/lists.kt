@@ -19,6 +19,7 @@ import nu.xom.Element
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.ListItem
 import org.brailleblaster.ebraille.toHtml
+import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.properties.UTDElements
 import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
@@ -131,7 +132,7 @@ private fun Iterable<Element>.runs(itemGroup: ListGroup?): List<Run> = buildList
 /** Siblings as HTML, with those that make up a list in one list. */
 internal fun Iterable<Element>.processSiblings(): List<Node> = runs(itemGroup = null).flatMap { run ->
     val group = run.group ?: return@flatMap run.entries.single().item.processElement()
-    run.toHtml(group) + run.pages.flatMap { it.processElement() }
+    run.entries.map { it.item }.withPoemLines(run.toHtml(group)) + run.pages.flatMap { it.processElement() }
 }
 
 /** A list container's children, most of which are its items. */
@@ -141,11 +142,20 @@ internal fun Element.processList(): List<Node> {
         BBX.ListType.POEM, BBX.ListType.POEM_LINE_GROUP -> ListGroup.POETRY
         else -> ListGroup.NORMAL
     }
-    return childElements.runs(itemGroup).flatMap { run ->
+    val nodes = childElements.runs(itemGroup).flatMap { run ->
         val group = run.group ?: return@flatMap run.entries.single().item.processListLead()
         run.toHtml(group) + run.pages.flatMap { it.processListContent() }
     }
+    // The stanzas of a poem are lists in a list: only the outer one holds the line numbers
+    return if (generateSequence(parent as? Element) { it.parent as? Element }.any { BBX.ListType.POEM.isA(it) }) nodes
+    else listOf(this).withPoemLines(nodes)
 }
+
+/** [nodes], inside a `div` for line numbered poetry when the poem they are made from has line numbers. */
+private fun List<Element>.withPoemLines(nodes: List<Node>): List<Node> =
+    if (nodes.isNotEmpty() && any { e -> FastXPath.descendant(e).any { BBX.SPAN.POEM_LINE_NUMBER.isA(it) } }) {
+        listOf(org.jsoup.nodes.Element("div").addClass("linenum").addClass("poetry").appendChildren(nodes))
+    } else nodes
 
 /** Something import left in a list that isn't an item: a page number, an image or a block. */
 private fun Element.processListContent(): Collection<Node> =

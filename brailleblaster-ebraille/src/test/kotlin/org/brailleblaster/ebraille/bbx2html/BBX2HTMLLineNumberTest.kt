@@ -57,6 +57,32 @@ class BBX2HTMLLineNumberTest {
         )
     }
 
+    /** A numbered line as translation leaves it: the number's braille on the line, its print in the span. */
+    private fun line(text: String, print: String, attribute: String, braille: String) =
+        BBX.BLOCK.LIST_ITEM.create().with(attribute, braille)
+            .containing(brl(text), BBX.SPAN.POEM_LINE_NUMBER.create().apply { appendChild(print) })
+
+    @Test
+    fun poemWithLineNumbersIsInOneDiv() {
+        fun stanza(vararg lines: Element) = BBX.CONTAINER.LIST.create(BBX.ListType.POEM_LINE_GROUP).containing(*lines)
+        assertEquals(
+            html(
+                BBX.CONTAINER.LIST.create(BBX.ListType.POEM).containing(
+                    stanza(line("a", "5", "linenum", "#e")), stanza(BBX.BLOCK.LIST_ITEM.create().containing(brl("b")))
+                )
+            ),
+            "<div class=\"linenum poetry\"><ul class=\"poetry\"><li>⠁${number("⠑")}</li></ul><ul class=\"poetry\"><li>⠃</li></ul></div>"
+        )
+    }
+
+    @Test
+    fun letteredLinesKeepTheirLetters() {
+        assertEquals(
+            html(BBX.CONTAINER.LIST.create(BBX.ListType.POEM).containing(line("a", "c", "lineletter", ";c"))),
+            "<div class=\"linenum poetry\"><ul class=\"poetry\"><li>⠁<span class=\"linenum\" aria-label=\"⠰⠉\"></span></li></ul></div>"
+        )
+    }
+
     @Test
     fun lineNumberStyleIsALineNumber() {
         assertEquals(html(styled("Line Number", "#a")), number("⠁"))

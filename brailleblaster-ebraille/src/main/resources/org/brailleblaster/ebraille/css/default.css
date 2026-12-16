@@ -605,7 +605,8 @@ dl.glossary dt {
    braille. Formats §15. The rules are the styling best practices' example
    for prose: the number floats into four cells kept free at the right.
    -------------------------------------------------------------------------- */
-.linenum.prose {
+.linenum.prose,
+.linenum.poetry {
   padding-right: 4ch;
 }
 span.linenum::after {
@@ -615,7 +616,8 @@ span.linenum::after {
   margin-left: 2ch;
   text-indent: 0;
 }
-.linenum.prose span.linenum::after {
+.linenum.prose span.linenum::after,
+.linenum.poetry span.linenum::after {
   margin-right: -4ch; /* into the free cells */
 }
 /* A gap of three cells where a print line starts within a braille line. The
