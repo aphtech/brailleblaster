@@ -34,6 +34,8 @@ class BBX2HTMLParagraphStyleTest {
         arrayOf("1-3", "<p class=\"hanging\">⠁</p>"),
         arrayOf("Directions", "<p class=\"directions\">⠁</p>"),
         arrayOf("Directions 7-5", "<p class=\"directions\">⠁</p>"),
+        arrayOf("TRNote", "<div class=\"transcriber-note\"><p>⠁</p></div>"),
+        arrayOf("Transcriber Notes TPage Element", "<div class=\"transcriber-note\"><p>⠁</p></div>"),
         arrayOf("Centered Heading", "<h1>⠁</h1>"),
         arrayOf("Cell 5 Heading", "<h2>⠁</h2>"),
         arrayOf("Cell 7 Heading", "<h3>⠁</h3>"),
@@ -51,6 +53,11 @@ class BBX2HTMLParagraphStyleTest {
     @Test(dataProvider = "styles")
     fun styleIsWritten(style: String, expected: String) {
         assertEquals(html(styled(style, "a")), expected)
+    }
+
+    @Test
+    fun emptyNoteIsNotWritten() {
+        assertEquals(html(styled("TRNote")), "")
     }
 
     /** Formatting numbered prose leaves its blocks without the style name translation resolves. */

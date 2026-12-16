@@ -97,6 +97,8 @@ private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printH
     "1-1", "Blocked Text Skip" -> processParagraph(attributes = mapOf("class" to "left-aligned"))
     "1-3" -> processParagraph(attributes = mapOf("class" to "hanging"))
     "Directions", "Directions 7-5" -> processParagraph(attributes = mapOf("class" to "directions"))
+    "TRNote", "Transcriber Notes TPage Element" ->
+        transcriberNote(processParagraph()).filterIsInstance<org.jsoup.nodes.Element>()
     else -> processParagraph()
 }
 

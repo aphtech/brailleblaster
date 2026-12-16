@@ -492,6 +492,9 @@ ul.footnotes::before {
    TN indicators (⠈⠨⠣ / ⠈⠨⠜) are already embedded as literal content, same
    as span.transcriber-note — CSS only handles the 7-5 block margins.
    -------------------------------------------------------------------------- */
+div.transcriber-note > p {
+  text-indent: inherit; /* the note sets the margins of its paragraphs */
+}
 div.transcriber-note {
   text-indent: 2ch;  /* first line at cell 7 (6ch offset) = margin-left(4ch)
                          + text-indent(2ch) */
