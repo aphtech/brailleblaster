@@ -71,6 +71,15 @@ private fun Element.printHeadingLevel(): Int? {
     }.coerceAtMost(6)
 }
 
+/** The styles of headings, with the HTML heading of each. */
+private val HEADING_TAGS = mapOf(
+    "Centered Heading" to "h1", "Cell 5 Heading" to "h2", "Cell 7 Heading" to "h3",
+    "TOC Centered Heading" to "h1", "TOC Centered Heading NB" to "h1",
+    "TOC Cell 5 Heading" to "h2", "TOC Cell 7 Heading" to "h3",
+    "TPage Heading" to "h1", "Special Symbol Heading" to "h2",
+)
+internal val HEADING_STYLES: Set<String> = HEADING_TAGS.keys
+
 // The class the eBraille tagging best practices reserve for a transcriber's note, on a span or a div
 internal const val TRANSCRIBER_NOTE = "transcriber-note"
 
@@ -81,10 +90,8 @@ private fun Element.onlyTranscriberNote(): Element? = childElements.singleOrNull
 
 private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printHeadingLevel()?.let { processParagraph(tag = "h$it") }
     ?: onlyTranscriberNote()?.let { note -> note.processParagraph(tag = "div", attributes = mapOf("class" to TRANSCRIBER_NOTE)) }
+    ?: HEADING_TAGS[style]?.let { processParagraph(tag = it) }
     ?: when (style) {
-    "Centered Heading" -> processParagraph(tag = "h1")
-    "Cell 5 Heading" -> processParagraph(tag = "h2")
-    "Cell 7 Heading" -> processParagraph(tag = "h3")
     "Blocked Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "left-justified"))
     "Centered Text" -> processParagraph(tag = "p", attributes = mapOf("class" to "centered"))
     "1-1", "Blocked Text Skip" -> processParagraph(attributes = mapOf("class" to "left-aligned"))
