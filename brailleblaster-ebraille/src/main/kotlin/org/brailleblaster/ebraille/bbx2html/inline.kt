@@ -19,8 +19,8 @@ import nu.xom.Element
 import nu.xom.Node
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.asciiToEbraille
+import org.brailleblaster.utd.properties.EmphasisType
 import org.brailleblaster.utd.properties.UTDElements
-import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
 import org.brailleblaster.utils.xom.childNodes
 
@@ -30,7 +30,7 @@ internal fun Element.processContent(): Collection<org.jsoup.nodes.Node> = when {
     BBX.SPAN.IMAGE.isA(this) -> listOfNotNull(imageElement()) + childNodes.flatMap { it.processContent() }
     BBX.INLINE.LINK.isA(this) -> processLink()
     BBX.INLINE.MATHML.isA(this) -> listOf(this.processMathML())
-    BBX.INLINE.EMPHASIS.isA(this) -> listOf(this.processEmphasis().withSourceId(this))
+    BBX.INLINE.EMPHASIS.isA(this) -> processEmphasis()
     isSourceLink(this) -> listOf(processSourceLink())
     // A span with a print book id holds it, in case a link points there; resolveSourceIds drops it if not
     getAttributeValue("id") != null && BBX.SPAN.isA(this) ->
@@ -68,18 +68,31 @@ internal fun Node.processContent(): Collection<org.jsoup.nodes.Node> = when(this
     else -> listOf()
 }
 
-private fun Element.processEmphasis(): org.jsoup.nodes.Node = when(getAttributeValue("emphasis", BB_NS)) {
-    "BOLD" -> org.jsoup.nodes.Element("strong")
-    "ITALICS" -> org.jsoup.nodes.Element("em")
-    "UNDERLINE" -> org.jsoup.nodes.Element("em").attr("class", "underline")
-    "SCRIPT" -> org.jsoup.nodes.Element("em").attr("class", "script")
-    "TRANS_1" -> org.jsoup.nodes.Element("em").attr("class", "trans1")
-    "TRANS_2" -> org.jsoup.nodes.Element("em").attr("class", "trans2")
-    "TRANS_3" -> org.jsoup.nodes.Element("em").attr("class", "trans3")
-    "TRANS_4" -> org.jsoup.nodes.Element("em").attr("class", "trans4")
-    "TRANS_5" -> org.jsoup.nodes.Element("em").attr("class", "trans5")
-    "TRANS_NOTE" -> org.jsoup.nodes.Element("span").attr("class", TRANSCRIBER_NOTE)
-    else -> org.jsoup.nodes.Element("em")
-}.appendChildren(childNodes.flatMap { it.processContent() })
+/** The element for each kind of emphasis, outermost first when a text has several. */
+private val EMPHASIS_ELEMENTS: List<Pair<EmphasisType, () -> org.jsoup.nodes.Element>> = listOf(
+    EmphasisType.TRANS_NOTE to { element("span", TRANSCRIBER_NOTE) },
+    EmphasisType.BOLD to { element("strong") },
+    EmphasisType.ITALICS to { element("em") },
+    EmphasisType.UNDERLINE to { element("em", "underline") },
+    EmphasisType.SCRIPT to { element("em", "script") },
+    EmphasisType.TRANS_1 to { element("em", "trans1") },
+    EmphasisType.TRANS_2 to { element("em", "trans2") },
+    EmphasisType.TRANS_3 to { element("em", "trans3") },
+    EmphasisType.TRANS_4 to { element("em", "trans4") },
+    EmphasisType.TRANS_5 to { element("em", "trans5") },
+)
+
+private fun element(tag: String, cssClass: String? = null) =
+    org.jsoup.nodes.Element(tag).apply { cssClass?.let { attr("class", it) } }
+
+/** Emphasised text, in one element for each kind of emphasis it has. */
+private fun Element.processEmphasis(): Collection<org.jsoup.nodes.Node> {
+    val types = BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS.getOptional(this).orElse(null).orEmpty()
+    val elements = EMPHASIS_ELEMENTS.filter { (type, _) -> type in types }.map { (_, create) -> create() }
+        .ifEmpty { listOf(element("em")) }
+    val content: Collection<org.jsoup.nodes.Node> = childNodes.flatMap { it.processContent() }
+    return elements.foldRight(content) { outer, inner -> listOf(outer.appendChildren(inner)) }
+        .also { it.firstOrNull()?.withSourceId(this) }
+}
 
 private fun Element.processMathML(): org.jsoup.nodes.Element = org.jsoup.nodes.Element("span").attr("class", "math").appendChildren(childNodes.flatMap { it.processContent() })
