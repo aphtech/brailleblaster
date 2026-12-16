@@ -566,10 +566,12 @@ aside {
 
 /* --------------------------------------------------------------------------
    [role="doc-footnote"] — a footnote where it stands in the text, Formats
-   §16: 1-3 margins. The reference mark is literal content.
+   §16: 1-3 margins. The reference mark is literal content. Endnotes, in a
+   section[role="doc-endnotes"], have the same margins.
    -------------------------------------------------------------------------- */
 p[role="doc-footnote"],
-[role="doc-footnote"] > p {
+[role="doc-footnote"] > p,
+[role="doc-endnotes"] > div > p {
   text-indent: -2ch;
   margin-left: 2ch;
 }

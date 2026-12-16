@@ -189,3 +189,17 @@ internal fun transcriberNote(content: Collection<Node>): Collection<Node> =
 /** [content] in a new [tag] element set up by [setUp], or nothing when there is no content. */
 private fun wrap(content: Collection<Node>, tag: String, setUp: org.jsoup.nodes.Element.() -> Unit = {}): Collection<Node> =
     if (content.isEmpty()) listOf() else listOf(org.jsoup.nodes.Element(tag).apply(setUp).appendChildren(content))
+
+private val ENDNOTE_CLASSES = setOf("endnote", "endnotes", "rearnote", "rearnotes")
+
+/** Whether this is a note the print book collects at its end: its class says so, or it is in the rear matter. */
+internal fun Element.isEndnote(): Boolean {
+    if (!BBX.CONTAINER.NOTE.isA(this)) return false
+    val classes = getAttributeValue("class").orEmpty().split(' ')
+    return when {
+        classes.any(ENDNOTE_CLASSES::contains) -> true
+        "footnote" in classes -> false
+        else -> generateSequence(parent as? Element) { it.parent as? Element }
+            .any { BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(it).orElse(null) == "rearmatter" }
+    }
+}

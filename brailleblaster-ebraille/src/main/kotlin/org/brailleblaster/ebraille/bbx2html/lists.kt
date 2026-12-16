@@ -35,7 +35,10 @@ internal enum class ListGroup(val tag: String, val cssClass: String?, private va
     NORMAL("ul", null, null),
     EXERCISE("ul", "exercise", Regex("""E(\d+)-\d+|Exercise Item""")),
     INDEX("ul", "index", Regex("""I(\d+)-\d+""")),
-    GLOSSARY("dl", "glossary", Regex("""G(\d+)-\d+|Base Glossary Term"""));
+    GLOSSARY("dl", "glossary", Regex("""G(\d+)-\d+|Base Glossary Term""")),
+
+    /** Notes collected at the end of the book. Not a list, but they go in one section. */
+    ENDNOTES("section", null, null);
 
     fun matches(styleName: String): Boolean = stylePattern?.matches(styleName) == true
 
@@ -60,6 +63,7 @@ private val Element.styleNames: List<String>
 
 /** The group a block's own style or margin type puts it in, or null. */
 internal fun Element.listGroup(): ListGroup? = when {
+    isEndnote() -> ListGroup.ENDNOTES
     !BBX.BLOCK.isA(this) || style in HEADING_STYLES -> null
     else -> ListGroup.entries.firstOrNull { group -> styleNames.any(group::matches) }
         ?: takeIf { BBX.BLOCK.MARGIN.isA(it) }
@@ -146,7 +150,17 @@ private fun Element.processListContent(): Collection<Node> =
 private fun Element.processListLead(): Collection<Node> =
     if (BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(this).orElse(null) == "hd") processParagraph() else processListContent()
 
+private fun Run.processEndnotes(): List<Node> = entries.flatMap { entry ->
+    listOfNotNull(
+        entry.item.processChildren().takeIf { it.isNotEmpty() }
+            ?.let { org.jsoup.nodes.Element("div").appendChildren(it).withSourceId(entry.item) }
+    ) + entry.following.flatMap { it.processListContent() }
+}.takeIf { it.isNotEmpty() }
+    ?.let { listOf(org.jsoup.nodes.Element("section").attr("role", "doc-endnotes").appendChildren(it)) }
+    .orEmpty()
+
 private fun Run.toHtml(group: ListGroup): List<Node> {
+    if (group == ListGroup.ENDNOTES) return processEndnotes()
     val levels = entries.map { it.item.levelIn(group) }
     val depths = if (group == ListGroup.NORMAL) levels else nestingDepths(levels)
     val list = entries.zip(depths) { entry, depth -> ListItem(entry, depth) }.toHtml(

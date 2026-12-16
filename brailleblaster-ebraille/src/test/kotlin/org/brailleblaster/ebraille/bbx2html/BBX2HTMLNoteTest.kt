@@ -57,6 +57,25 @@ class BBX2HTMLNoteTest {
     }
 
     @Test
+    fun notesInTheRearMatterAreEndnotes() {
+        val rearMatter = BBX.SECTION.OTHER.create().containing(note("n1", "b"), note("n2", "c"))
+        BBX._ATTRIB_ORIGINAL_ELEMENT[rearMatter] = "rearmatter"
+        assertEquals(
+            html(body(brl("a"), reference("#n1")), rearMatter),
+            "<p>⠁<a href=\"#n1\" role=\"doc-noteref\">⠼⠁</a></p>" +
+                "<section role=\"doc-endnotes\"><div id=\"n1\"><p>⠃</p></div><div><p>⠉</p></div></section>"
+        )
+    }
+
+    @Test
+    fun noteClassDecidesOverItsPlace() {
+        assertEquals(
+            html(note("n1", "a").with("class", "rearnote"), note("n2", "b").with("class", "footnote")),
+            "<section role=\"doc-endnotes\"><div><p>⠁</p></div></section><div role=\"doc-footnote\"><p>⠃</p></div>"
+        )
+    }
+
+    @Test
     fun productionNoteIsATranscribersNote() {
         assertEquals(
             html(BBX.CONTAINER.PRODNOTE.create().containing(body("a"), body("b"))),
