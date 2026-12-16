@@ -86,11 +86,12 @@ private val EMPHASIS_ELEMENTS: List<Pair<EmphasisType, () -> org.jsoup.nodes.Ele
 private fun element(tag: String, cssClass: String? = null) =
     org.jsoup.nodes.Element(tag).apply { cssClass?.let { attr("class", it) } }
 
-/** Emphasised text, in one element for each kind of emphasis it has. */
+/** Emphasised text, in one element for each kind it has. Untranslated text (NO_TRANSLATE) is no emphasis. */
 private fun Element.processEmphasis(): Collection<org.jsoup.nodes.Node> {
     val types = BBX.INLINE.EMPHASIS.ATTRIB_EMPHASIS.getOptional(this).orElse(null).orEmpty()
     val elements = EMPHASIS_ELEMENTS.filter { (type, _) -> type in types }.map { (_, create) -> create() }
-        .ifEmpty { listOf(element("em")) }
+        // A link may point at the text even when it has no element of its own
+        .ifEmpty { listOfNotNull(element("span").takeIf { getAttributeValue("id") != null }) }
     val content: Collection<org.jsoup.nodes.Node> = childNodes.flatMap { it.processContent() }
     return elements.foldRight(content) { outer, inner -> listOf(outer.appendChildren(inner)) }
         .also { it.firstOrNull()?.withSourceId(this) }

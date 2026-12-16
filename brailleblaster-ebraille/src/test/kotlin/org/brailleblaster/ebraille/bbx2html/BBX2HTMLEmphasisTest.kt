@@ -60,6 +60,12 @@ class BBX2HTMLEmphasisTest {
     }
 
     @Test
+    fun noTranslateIsOnlyItsText() {
+        assertEquals(emphasis(EmphasisType.NO_TRANSLATE), "<p>⠁</p>")
+        assertEquals(emphasis(EmphasisType.NO_TRANSLATE, EmphasisType.BOLD), "<p><strong>⠁</strong></p>")
+    }
+
+    @Test
     fun emphasesTogetherAreNested() {
         assertEquals(emphasis(EmphasisType.BOLD, EmphasisType.ITALICS), "<p><strong><em>⠁</em></strong></p>")
         assertEquals(emphasis(EmphasisType.BOLD, EmphasisType.UNDERLINE), "<p><strong><em class=\"underline\">⠁</em></strong></p>")
