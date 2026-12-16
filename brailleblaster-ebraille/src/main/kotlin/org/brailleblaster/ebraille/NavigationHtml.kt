@@ -15,6 +15,7 @@
  */
 package org.brailleblaster.ebraille
 
+import org.brailleblaster.ebraille.bbx2html.nestingDepths
 import org.brailleblaster.utd.ITranslationEngine
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -71,7 +72,9 @@ object NavigationHtml {
             }
             ListItem(ElementRef(doc.path, it), HEADINGS_LEVEL_MAP.getOrDefault(it.tagName(), 0))
         } }
-        appendChild(headings.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text()))) }))
+        val depths = nestingDepths(headings.map { it.level })
+        val entries = headings.zip(depths) { heading, depth -> heading.copy(level = depth) }
+        appendChild(entries.toHtml(level = 0, containerFactory = { Element("ol") }, itemFactory = { listOf(Element("li").appendChild(Element("a").attr("href", "${it.element.path}#${it.element.element.id()}").appendText(it.element.element.text()))) }))
     }
     private fun createPageList(docs: Iterable<XHtmlItem>, headingBrl: String = "⠠⠇⠊⠌ ⠷ ⠏⠁⠛⠑⠎"): Element = Element("nav").attr("role", "doc-pagelist").attr("epub:type", "page-list").attr("aria-label", "Page list").attr("hidden", "").appendChild(Element("h2").appendText(headingBrl)).apply {
         val idGenerator = IdGenerator()
