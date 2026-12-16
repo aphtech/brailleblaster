@@ -153,3 +153,21 @@ internal fun Element.processDefinitionListItem(): List<org.jsoup.nodes.Element> 
             )
         }
     }.also { it.firstOrNull()?.let { elem -> processLinkId { elem } } }
+
+/**
+ * A glossary entry's terms and definitions. In a definition list the terms are marked. A glossary style
+ * outside one may start with a guide word instead, and a block of the term style is all term.
+ */
+internal fun Element.processGlossaryEntry(): List<org.jsoup.nodes.Element> {
+    val children = childElements
+    val guideWords = children.takeWhile { BBX.SPAN.GUIDEWORD.isA(it) }
+    return when {
+        style == "Base Glossary Term" -> processParagraph(tag = "dt").toList()
+        guideWords.isEmpty() || children.any { BBX.SPAN.DEFINITION_TERM.isA(it) } ->
+            processDefinitionListItem().filter { it.childNodeSize() > 0 }
+        else -> (guideWords.flatMap { it.processParagraph(tag = "dt") } + listOfNotNull(
+            children.drop(guideWords.size).flatMap { it.processContent() }.takeIf { it.isNotEmpty() }
+                ?.let { org.jsoup.nodes.Element("dd").appendChildren(it) }
+        )).also { items -> items.firstOrNull()?.let { processLinkId { it } } }
+    }
+}

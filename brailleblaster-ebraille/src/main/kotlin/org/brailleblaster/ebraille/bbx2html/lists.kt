@@ -33,9 +33,9 @@ import org.jsoup.nodes.Node
 internal enum class ListGroup(val tag: String, val cssClass: String?, private val stylePattern: Regex?) {
     /** A list with no purpose of its own. */
     NORMAL("ul", null, null),
-    DEFINITION("dl", null, null),
     EXERCISE("ul", "exercise", Regex("""E(\d+)-\d+|Exercise Item""")),
-    INDEX("ul", "index", Regex("""I(\d+)-\d+"""));
+    INDEX("ul", "index", Regex("""I(\d+)-\d+""")),
+    GLOSSARY("dl", "glossary", Regex("""G(\d+)-\d+|Base Glossary Term"""));
 
     fun matches(styleName: String): Boolean = stylePattern?.matches(styleName) == true
 
@@ -126,7 +126,7 @@ internal fun Iterable<Element>.processSiblings(): List<Node> = runs(itemGroup = 
 /** A list container's children, most of which are its items. */
 internal fun Element.processList(): List<Node> {
     val itemGroup = when (BBX.CONTAINER.LIST.ATTRIB_LIST_TYPE.get(this)) {
-        BBX.ListType.DEFINITION -> ListGroup.DEFINITION
+        BBX.ListType.DEFINITION -> ListGroup.GLOSSARY
         else -> ListGroup.NORMAL
     }
     return childElements.runs(itemGroup).flatMap { run ->
@@ -148,12 +148,23 @@ private fun Element.processListLead(): Collection<Node> =
 
 private fun Run.toHtml(group: ListGroup): List<Node> {
     val levels = entries.map { it.item.levelIn(group) }
-    val depths = if (group == ListGroup.NORMAL || group == ListGroup.DEFINITION) levels else nestingDepths(levels)
+    val depths = if (group == ListGroup.NORMAL) levels else nestingDepths(levels)
     val list = entries.zip(depths) { entry, depth -> ListItem(entry, depth) }.toHtml(
         level = 0,
         containerFactory = group::createContainer,
     ) { withFollowing(it.element, group) }
+    if (group == ListGroup.GLOSSARY) list.repairDefinitionLists()
     return listOfNotNull(list.takeIf { it.childrenSize() > 0 })
+}
+
+/** Keeps definition lists valid: each starts with a term, and a nested one is in a definition. */
+private fun org.jsoup.nodes.Element.repairDefinitionLists() {
+    select("dl").mapNotNull { it.firstElementChild() }.filter { it.normalName() == "dd" }.forEach { it.tagName("dt") }
+    select("dt > dl").forEach { nested ->
+        val definition = org.jsoup.nodes.Element("dd")
+        nested.parent()!!.after(definition)
+        definition.appendChild(nested)
+    }
 }
 
 /**
@@ -176,7 +187,7 @@ internal fun nestingDepths(levels: List<Int>): List<Int> {
 private fun withFollowing(entry: ListEntry, group: ListGroup): Collection<org.jsoup.nodes.Element> {
     val following = entry.following.flatMap { it.processListContent() }
     val items = when (group) {
-        ListGroup.DEFINITION -> entry.item.processDefinitionListItem()
+        ListGroup.GLOSSARY -> entry.item.processGlossaryEntry()
         else -> entry.item.processParagraph(tag = "li")
     }.ifEmpty {
         if (following.isEmpty()) listOf() else listOf(org.jsoup.nodes.Element(if (group.tag == "dl") "dd" else "li"))

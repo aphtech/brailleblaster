@@ -103,6 +103,36 @@ class BBX2HTMLListGroupTest {
         )
     }
 
+    private fun term(text: String) = BBX.SPAN.DEFINITION_TERM.create().containing(brl(text))
+
+    @Test
+    fun definitionListIsAGlossary() {
+        val entry = BBX.BLOCK.LIST_ITEM.create().resolvedStyle("G1-3").containing(term("a"), brl("b"))
+        assertEquals(html(list(BBX.ListType.DEFINITION, entry)), "<dl class=\"glossary\"><dt>⠁</dt><dd>⠃</dd></dl>")
+    }
+
+    @Test
+    fun glossaryStylesAreOneGlossary() {
+        val guideWord = BBX.SPAN.GUIDEWORD.create().containing(brl("a"))
+        assertEquals(
+            html(styled("G1-3", guideWord, brl("b")), styled("G1-3", term("c"), brl("d")), styled("Base Glossary Term", "e")),
+            "<dl class=\"glossary\"><dt>⠁</dt><dd>⠃</dd><dt>⠉</dt><dd>⠙</dd><dt>⠑</dt></dl>"
+        )
+    }
+
+    @Test
+    fun nestedGlossaryIsInADefinition() {
+        assertEquals(
+            html(styled("Base Glossary Term", "a"), styled("G3-5", term("b"), brl("c"))),
+            "<dl class=\"glossary\"><dt>⠁</dt><dd><dl><dt>⠃</dt><dd>⠉</dd></dl></dd></dl>"
+        )
+    }
+
+    @Test
+    fun glossaryStartsWithATerm() {
+        assertEquals(html(styled("G1-3", "a")), "<dl class=\"glossary\"><dt>⠁</dt></dl>")
+    }
+
     @Test
     fun depthsCountOnlyTheLevelsInUse() {
         assertEquals(nestingDepths(listOf(0, 1, 2, 0)), listOf(0, 1, 2, 0))

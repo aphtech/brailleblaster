@@ -573,3 +573,22 @@ p[role="doc-footnote"],
   text-indent: -2ch;
   margin-left: 2ch;
 }
+
+/* --------------------------------------------------------------------------
+   dl.glossary — Formats §21: a term in cell 1 with its definition after it
+   on the same line, and runover in cell 3. Each term starts a new line.
+   -------------------------------------------------------------------------- */
+dl.glossary {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  padding-left: 2ch;
+}
+dl.glossary dl {
+  padding-left: 2ch;
+}
+dl.glossary dt {
+  float: left;
+  clear: left;
+  margin-left: -2ch;
+  margin-right: 1ch;
+}
