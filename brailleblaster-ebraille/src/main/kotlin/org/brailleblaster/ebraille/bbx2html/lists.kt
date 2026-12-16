@@ -36,6 +36,10 @@ internal enum class ListGroup(val tag: String, val cssClass: String?, private va
     EXERCISE("ul", "exercise", Regex("""E(\d+)-\d+|Exercise Item""")),
     INDEX("ul", "index", Regex("""I(\d+)-\d+""")),
     GLOSSARY("dl", "glossary", Regex("""G(\d+)-\d+|Base Glossary Term""")),
+    POETRY("ul", "poetry", Regex("""P(\d+)-\d+""")),
+
+    /** A whole stanza in one block: a list of its own, so a blank line stays between stanzas. */
+    STANZA("ul", "poetry", Regex("Poetic Stanza")),
 
     /** Notes collected at the end of the book. Not a list, but they go in one section. */
     ENDNOTES("section", null, null);
@@ -112,7 +116,7 @@ private fun Iterable<Element>.runs(itemGroup: ListGroup?): List<Run> = buildList
         val group = child.listGroup() ?: itemGroup?.takeIf { BBX.BLOCK.LIST_ITEM.isA(child) }
         val run = lastOrNull()?.takeIf { it.group != null }
         when {
-            run != null && group == run.group -> run.add(child)
+            run != null && group == run.group && group != ListGroup.STANZA -> run.add(child)
             run != null && group == null && itemGroup != null && BBX.BLOCK.LIST_ITEM.isA(run.entries.last().item) ->
                 run.entries.last().following += child
             run != null && group == null && child.isPage() -> run.pages += child
@@ -131,6 +135,7 @@ internal fun Iterable<Element>.processSiblings(): List<Node> = runs(itemGroup = 
 internal fun Element.processList(): List<Node> {
     val itemGroup = when (BBX.CONTAINER.LIST.ATTRIB_LIST_TYPE.get(this)) {
         BBX.ListType.DEFINITION -> ListGroup.GLOSSARY
+        BBX.ListType.POEM, BBX.ListType.POEM_LINE_GROUP -> ListGroup.POETRY
         else -> ListGroup.NORMAL
     }
     return childElements.runs(itemGroup).flatMap { run ->

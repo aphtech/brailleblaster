@@ -133,6 +133,43 @@ class BBX2HTMLListGroupTest {
         assertEquals(html(styled("G1-3", "a")), "<dl class=\"glossary\"><dt>⠁</dt></dl>")
     }
 
+    private fun line(text: String, level: Int = 0) =
+        BBX.BLOCK.LIST_ITEM.create().resolvedStyle("Poetry Line").containing(brl(text))
+            .also { BBX.BLOCK.LIST_ITEM.ATTRIB_ITEM_LEVEL.set(it, level) }
+
+    @Test
+    fun eachStanzaOfAPoemIsAList() {
+        assertEquals(
+            html(
+                list(
+                    BBX.ListType.POEM,
+                    list(BBX.ListType.POEM_LINE_GROUP, line("a"), line("b", level = 1)), list(BBX.ListType.POEM_LINE_GROUP, line("c"))
+                )
+            ),
+            "<ul class=\"poetry\"><li>⠁<ul><li>⠃</li></ul></li></ul><ul class=\"poetry\"><li>⠉</li></ul>"
+        )
+    }
+
+    @Test
+    fun poemWithoutStanzasIsOneList() {
+        assertEquals(html(list(BBX.ListType.POEM, line("a"), line("b"))), "<ul class=\"poetry\"><li>⠁</li><li>⠃</li></ul>")
+    }
+
+    @Test
+    fun savedPoetryStyleSetsTheLevel() {
+        // Formatting a poem replaces the resolved style, not the saved one
+        fun line(style: String, text: String) = BBX.BLOCK.STYLE.create(style).resolvedStyle("Poetry Line").containing(brl(text))
+        assertEquals(html(line("P1-5", "a"), line("P3-5", "b")), "<ul class=\"poetry\"><li>⠁<ul><li>⠃</li></ul></li></ul>")
+    }
+
+    @Test
+    fun stanzaBlocksStayApart() {
+        assertEquals(
+            html(styled("Poetic Stanza", "a"), styled("Poetic Stanza", "b")),
+            "<ul class=\"poetry\"><li>⠁</li></ul><ul class=\"poetry\"><li>⠃</li></ul>"
+        )
+    }
+
     @Test
     fun depthsCountOnlyTheLevelsInUse() {
         assertEquals(nestingDepths(listOf(0, 1, 2, 0)), listOf(0, 1, 2, 0))
