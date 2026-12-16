@@ -18,6 +18,7 @@ package org.brailleblaster.ebraille.bbx2html
 import nu.xom.Element
 import org.brailleblaster.archiver2.BbzResources
 import org.brailleblaster.bbx.BBX
+import org.brailleblaster.utd.internal.xml.FastXPath
 
 /** Names the image's source as the BBX gives it, until the packager stores the file. */
 const val IMAGE_SOURCE_ATTRIBUTE = "data-bb-src"
@@ -43,6 +44,20 @@ internal fun Element.placeholderImageElement(): org.jsoup.nodes.Element? =
             described = value.isNotBlank(),
         )
     }
+
+/**
+ * How many images in [doc] have neither a description nor alt text: in an eBraille file each is only "image".
+ * Alt text counts, as import writes it as a transcriber's note after the image.
+ */
+fun undescribedImages(doc: nu.xom.Document): Int = FastXPath.descendant(doc).filterIsInstance<Element>().count { image ->
+    val source = when {
+        BBX.CONTAINER.IMAGE.isA(image) || BBX.SPAN.IMAGE.isA(image) -> BbzResources.sourceOf(image)
+        BBX.BLOCK.IMAGE_PLACEHOLDER.isA(image) -> BbzResources.placeholderSourceOf(image)
+        else -> null
+    }
+    val alt = image.getAttributeValue("alt") ?: BBX.BLOCK.IMAGE_PLACEHOLDER.ATTRIB_ALT_TEXT.getAttribute(image)?.value
+    source != null && image.value.isBlank() && alt.isNullOrBlank()
+}
 
 private fun img(source: String, alt: String?, described: Boolean) = org.jsoup.nodes.Element("img").apply {
     attr(IMAGE_SOURCE_ATTRIBUTE, source)

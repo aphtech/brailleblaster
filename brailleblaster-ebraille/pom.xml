@@ -39,8 +39,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <systemPropertyVariables>
-                        <!-- The BBX classes load core's localized strings from the dist folder -->
-                        <org.brailleblaster.distdir>${project.basedir}/../brailleblaster-core/src/main/dist</org.brailleblaster.distdir>
+                        <!-- The BBX classes load core's localized strings from the dist folder. Core's
+                            built dist folder also holds the liblouis tables that the import and export
+                            tests translate with. -->
+                        <org.brailleblaster.distdir>${project.basedir}/../brailleblaster-core/target/mainDist</org.brailleblaster.distdir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

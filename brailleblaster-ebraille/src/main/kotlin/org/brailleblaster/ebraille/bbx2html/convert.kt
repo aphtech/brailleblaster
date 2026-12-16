@@ -44,22 +44,55 @@ object BBX2HTML {
         title?.let { htmlDoc.title(it) }
         language?.let { htmlDoc.selectFirst("html")?.attr("lang", it)?.attr("xml:lang", it) }
         htmlDoc.body().appendChildren(bbxRoot.childElements.filter { BBX.SECTION.ROOT.isA(it) }.flatMap { it.processChildren() })
+        htmlDoc.body().resolveSourceIds()
         return htmlDoc
     }
+}
+
+/**
+ * Marks where a print book's `id` was: the conversion can't yet tell which ids a link points at, so
+ * every one is marked and [resolveSourceIds] keeps only those.
+ */
+internal const val SOURCE_ID = "data-bb-source-id"
+
+/** Gives [element] the source `id` of [source], unless it already has one. */
+internal fun <T : org.jsoup.nodes.Node> T.withSourceId(source: Element): T = apply {
+    val id = source.getAttributeValue("id")
+    if (this is org.jsoup.nodes.Element && !id.isNullOrBlank() && !hasAttr(SOURCE_ID)) attr(SOURCE_ID, id)
+}
+
+/**
+ * Turns the source ids that a link in [this] points at into ids, and drops the rest along with the spans
+ * made only to hold them. Then a link to an id the document doesn't have keeps its text but stops being a
+ * link, so no link is broken.
+ */
+internal fun org.jsoup.nodes.Element.resolveSourceIds() {
+    val targets = select("a[href^=\"#\"]").map { it.attr("href").substring(1) }.toSet()
+    val used = select("[id]").map { it.id() }.toMutableSet()
+    select("[$SOURCE_ID]").forEach { e ->
+        val id = e.attr(SOURCE_ID)
+        e.removeAttr(SOURCE_ID)
+        when {
+            id in targets && e.id().isEmpty() && used.add(id) -> e.id(id)
+            e.normalName() == "span" && e.attributesSize() == 0 -> e.unwrap()
+        }
+    }
+    select("a[href^=\"#\"]").filter { it.attr("href").substring(1) !in used }.forEach { it.unwrap() }
 }
 
 internal val Element.style: String?
     get() = getAttributeValue(UTDElements.UTD_STYLE_ATTRIB)
 
-internal fun Element.processChildren(): Collection<Node> = childElements.flatMap {
-    when(BBX.getTypeOrNull(it)) {
-        BBX.SECTION -> it.processSection()
-        BBX.CONTAINER -> it.processContainer()
-        BBX.BLOCK -> it.processBlock()
-        // An image outside any block: the image, then its description as a paragraph
-        else -> if (BBX.SPAN.IMAGE.isA(it)) listOfNotNull(it.imageElement()) + it.processParagraph() else it.processChildren()
-    }
-}
+internal fun Element.processChildren(): Collection<Node> = childElements.flatMap { it.processElement() }
+
+/** This element, written as one of a section's or container's children. */
+internal fun Element.processElement(): Collection<Node> = when (BBX.getTypeOrNull(this)) {
+    BBX.SECTION -> processSection()
+    BBX.CONTAINER -> processContainer()
+    BBX.BLOCK -> processBlock()
+    // An image outside any block: the image, then its description as a paragraph
+    else -> if (BBX.SPAN.IMAGE.isA(this)) listOfNotNull(imageElement()) + processParagraph() else processChildren()
+}.also { it.firstOrNull()?.withSourceId(this) }
 
 private fun Element.processSection(): Collection<Node> = processChildren()
 

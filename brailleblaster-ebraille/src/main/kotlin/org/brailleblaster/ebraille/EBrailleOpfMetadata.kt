@@ -58,8 +58,11 @@ object EBrailleOpfMetadata {
         "dcterms:modified", "dc:format", "dc:date",
     ) + setOf(EBrailleMetadata.BRAILLE_SYSTEM, EBrailleMetadata.COMPLETE_TRANSCRIPTION, EBrailleMetadata.PRODUCER)
 
-    /** Problems that stop an eBraille export ([Severity.ERROR]) or that the user should know about. */
-    fun problems(metadata: BookMetadata, translationTables: String?): List<MetadataProblem> {
+    /**
+     * Problems that stop an eBraille export ([Severity.ERROR]) or that the user should know about.
+     * [undescribedImages] is how many of the book's images have no description or alt text.
+     */
+    fun problems(metadata: BookMetadata, translationTables: String?, undescribedImages: Int = 0): List<MetadataProblem> {
         val book = metadata.withDefaultLanguage(translationTables.orEmpty())
         val ebraille = EBrailleMetadata.from(book)
         return buildList {
@@ -72,6 +75,11 @@ object EBrailleOpfMetadata {
             if (ebraille.completeTranscription == null) add(error("completeTranscription", "Say whether this is a complete transcription (eBraille tab)."))
             if (ebraille.brailleSystems.isEmpty() && EBrailleMetadata.brailleSystemOf(translationTables) == null) {
                 add(error("brailleSystem", "The braille system is not known from the translation table; enter it (eBraille tab)."))
+            }
+            if (undescribedImages > 0 && ebraille.completeTranscription == true) {
+                val images = if (undescribedImages == 1) "1 image has" else "$undescribedImages images have"
+                add(MetadataProblem("completeTranscription", Severity.WARNING,
+                    "$images no description, yet this is marked a complete transcription (eBraille tab)."))
             }
             if (book.source.isbn.isNullOrBlank() && !book.source.isEmpty) {
                 add(MetadataProblem("source", Severity.WARNING, "The print book's publisher and date are written only with its ISBN."))

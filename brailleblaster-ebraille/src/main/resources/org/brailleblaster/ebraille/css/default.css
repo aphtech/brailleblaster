@@ -329,7 +329,7 @@ ol.toc li:has(> span + span) > span:last-of-type {
 /* "Volume N" divider (§2.10.9b/d): centered, no page number, no guide dots.
    display: block takes it out of any inline flow and forces it onto its
    own line even in the rare case where trailing text shares the same <li>. */
-ol.toc li > span.tn {
+ol.toc li > span.transcriber-note {
   display: block;
   text-align: center;
   text-indent: 0;
@@ -469,11 +469,12 @@ ul.footnotes::before {
 }
 
 /* --------------------------------------------------------------------------
-   div.tn — standard (>7 word) transcriber's note, Formats §3.2.2.
+   div.transcriber-note — standard (>7 word) transcriber's note, Formats
+   §3.2.2. The class is the one the eBraille tagging best practices reserve.
    TN indicators (⠈⠨⠣ / ⠈⠨⠜) are already embedded as literal content, same
-   as span.tn — CSS only handles the 7-5 block margins.
+   as span.transcriber-note — CSS only handles the 7-5 block margins.
    -------------------------------------------------------------------------- */
-div.tn {
+div.transcriber-note {
   text-indent: 2ch;  /* first line at cell 7 (6ch offset) = margin-left(4ch)
                          + text-indent(2ch) */
   margin-left: 4ch;  /* runover at cell 5 = 4ch offset from the cell-1 margin */

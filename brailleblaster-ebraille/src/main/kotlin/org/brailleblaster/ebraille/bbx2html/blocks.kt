@@ -18,6 +18,7 @@ package org.brailleblaster.ebraille.bbx2html
 import nu.xom.Element
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.ebraille.asciiToEbraille
+import org.brailleblaster.utils.xml.BB_NS
 import org.brailleblaster.utils.xml.UTD_NS
 import org.brailleblaster.utils.xom.childNodes
 
@@ -41,10 +42,46 @@ internal fun Element.processPageNum(): org.jsoup.nodes.Element =
             val brl = getFirstChildElement("brl", UTD_NS)
             attr("aria-label", brl.getAttributeValue("printPage").orEmpty().ifEmpty { "-" })
             appendText(asciiToEbraille(brl.getAttributeValue("printPageBrl").orEmpty().ifEmpty { "\u2824" }))
-        }
+        }.withSourceId(this)
     }
 
-private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = when (style) {
+/** The braille heading style that import gives each print heading element. */
+private val IMPORTED_HEADING_STYLES = mapOf(
+    "h1" to "Centered Heading", "bridgehead" to "Centered Heading",
+    "h2" to "Cell 5 Heading", "hd" to "Cell 5 Heading",
+) + (3..8).associate { "h$it" to "Cell 7 Heading" }
+
+private val LEVEL_SECTION = Regex("""level([1-8])""")
+
+/**
+ * The HTML heading level of a heading imported from a print book and still in the style import gave it.
+ * Braille has only three heading styles, so `h3` to `h8` share one: the print element keeps the book's
+ * own levels. A generic heading (`hd`) sits one level below the `levelN` section it is in. Null for a
+ * heading made or restyled in BrailleBlaster, which takes its level from its style.
+ */
+private fun Element.printHeadingLevel(): Int? {
+    val element = BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(this).orElse(null) ?: return null
+    if (IMPORTED_HEADING_STYLES[element] != style) return null
+    return when (element) {
+        "h1", "bridgehead" -> 1
+        "hd" -> generateSequence(parent as? Element) { it.parent as? Element }
+            .firstNotNullOfOrNull { a -> BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(a).orElse(null)?.let { LEVEL_SECTION.matchEntire(it) } }
+            ?.let { it.groupValues[1].toInt() + 1 } ?: 2
+        else -> element.removePrefix("h").toInt()
+    }.coerceAtMost(6)
+}
+
+// The class the eBraille tagging best practices reserve for a transcriber's note, on a span or a div
+internal const val TRANSCRIBER_NOTE = "transcriber-note"
+
+/** The one emphasis this block holds, when it is a transcriber's note: a block that is a note all through. */
+private fun Element.onlyTranscriberNote(): Element? = childElements.singleOrNull()
+    ?.takeIf { childNodes.all { it is Element || it.value.isBlank() } && BBX.INLINE.EMPHASIS.isA(it) }
+    ?.takeIf { it.getAttributeValue("emphasis", BB_NS) == "TRANS_NOTE" }
+
+private fun Element.processStyle(): Collection<org.jsoup.nodes.Element> = printHeadingLevel()?.let { processParagraph(tag = "h$it") }
+    ?: onlyTranscriberNote()?.let { note -> note.processParagraph(tag = "div", attributes = mapOf("class" to TRANSCRIBER_NOTE)) }
+    ?: when (style) {
     "Centered Heading" -> processParagraph(tag = "h1")
     "Cell 5 Heading" -> processParagraph(tag = "h2")
     "Cell 7 Heading" -> processParagraph(tag = "h3")
