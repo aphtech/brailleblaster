@@ -19,8 +19,6 @@ import nu.xom.*
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.bbx.BBXUtils
 import org.brailleblaster.bbx.findBlock
-import org.brailleblaster.bbx.findBlockOrNull
-import org.brailleblaster.bbx.fixers2.LiveFixer
 import org.brailleblaster.exceptions.EditingException
 import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.math.numberLine.NumberLine.Companion.middleNumberLine
@@ -39,6 +37,7 @@ import org.brailleblaster.perspectives.braille.messages.AdjustLocalStyleMessage.
 import org.brailleblaster.perspectives.braille.messages.Sender
 import org.brailleblaster.perspectives.braille.messages.TabInsertionMessage
 import org.brailleblaster.perspectives.braille.stylers.MergeElementHandler.Companion.merge
+import org.brailleblaster.perspectives.braille.stylers.TrailingBlockInserter
 import org.brailleblaster.perspectives.braille.views.wp.TextRenderer.Companion.setNonBreakingSpaceStyleRange
 import org.brailleblaster.perspectives.braille.views.wp.formatters.EditRecorder
 import org.brailleblaster.perspectives.mvc.XMLNodeCaret
@@ -391,20 +390,7 @@ class TextVerifyKeyListener(
                 textView.setCurrent(textView.view.caretOffset)
             } else {
                 // Potential workaround for issue #4871
-                var lastTME = manager.mapList.findPreviousNonWhitespace(manager.mapList.size - 1)
-                var lastBlock: Element? = null
-                // Skip trailing TMEs outside any block, e.g. a bottom box line whose brl follows the box container
-                while (lastTME != null) {
-                    lastBlock = lastTME.node.findBlockOrNull()
-                    if (lastBlock != null) {
-                        break
-                    } else {
-                        lastTME = manager.mapList.findPreviousNonWhitespace(manager.mapList.indexOf(lastTME) - 1)
-                    }
-                }
-                if (lastBlock == null) {
-                    throw RuntimeException("Could not find last block")
-                }
+                val lastBlock = TrailingBlockInserter.findLastBlock(manager)
 
                 // A box draws its bottom line after its last block, so start the new page after the box itself
                 val outerBox = generateSequence(lastBlock.parent) { it.parent }
@@ -418,30 +404,7 @@ class TextVerifyKeyListener(
                     pageBreakTarget
                 )
 
-                //Break out of containers. See RT 6603
-                var lastBlockParent: Node? = lastBlock.parent
-                while (BBX.CONTAINER.isA(lastBlockParent)) {
-                    lastBlock = lastBlockParent as Element?
-                    lastBlockParent = lastBlock!!.parent
-                }
-
-                // Reusing a box's style would draw a new box around the placeholder block
-                val lastStyle = lastBlock.takeUnless { BBX.CONTAINER.BOX.isA(it) }?.getAttributeValue("utd-style")
-                val newBlock = if (lastStyle != null) {
-                    val style = manager.simpleManager.utdManager.getBaseStyle(lastStyle, lastBlock)
-                    BBX.BLOCK.STYLE.create(style)
-                } else {
-                    BBX.BLOCK.DEFAULT.create()
-                }
-                newBlock.addAttribute(Attribute(LiveFixer.NEWPAGE_PLACEHOLDER_ATTRIB, "true"))
-                newBlock.appendChild(PILCROW)
-                lastBlock.parent.appendChild(newBlock)
-
-                dispatchModifyEvent(true, lastBlock, newBlock)
-
-                // now find our TME and map
-                val pilcrowTME =
-                    manager.mapList.getPrevious(manager.mapList.size - 1, true)
+                val pilcrowTME = TrailingBlockInserter.appendPilcrowBlock(manager, lastBlock)
                 try {
                     textView.setCursor(pilcrowTME.getStart(manager.mapList) + pilcrowTME.textLength())
                 } catch (e: Exception) {

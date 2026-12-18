@@ -86,8 +86,8 @@ class ImagePlaceholder(bbData: BBSelectionData) {
             imageList.add(it)
         }
         val gdList = GridData()
-        gdList.widthHint = 100
-        gdList.heightHint = 90
+        gdList.widthHint = 420
+        gdList.heightHint = 200
         gdList.grabExcessVerticalSpace = true
         gdList.grabExcessHorizontalSpace = true
         imageList.layoutData = gdList
@@ -285,13 +285,14 @@ class ImagePlaceholder(bbData: BBSelectionData) {
         imageNodes = results.map{
             it as Element
         } as MutableList<Element>
-        val delim = if (OS.Windows == os) '\\' else '/'
-        //Use a truncated version of the src path for display
-        val imageStrings = imageNodes.map{
-            it.getAttributeValue("src", UTD_NS).substringAfterLast(delim)
+        //One row per placeholder, in the same order as imageNodes so the selected index finds the node
+        return imageNodes.map {
+            listLabel(
+                src = it.getAttributeValue("src", UTD_NS),
+                lines = it.getAttributeValue("skipLines", UTD_NS),
+                altText = it.getAttributeValue("alt", UTD_NS)
+            )
         }
-
-        return imageStrings
     }
 
     enum class Field { LINES, IMAGE, ALT_TEXT }
@@ -315,6 +316,23 @@ class ImagePlaceholder(bbData: BBSelectionData) {
             }
             if (imagePath.isNullOrBlank()) add(InputProblem(Field.IMAGE, "Choose an image with the Select Image button."))
             if (altText.isNullOrBlank()) add(InputProblem(Field.ALT_TEXT, "Type a description of the image in Alt Text."))
+        }
+
+        /** Longest alt text shown in the image list before it is cut off with an ellipsis. */
+        const val LIST_ALT_TEXT_MAX = 60
+
+        /**
+         * One row of the image list: file name, the number of lines the placeholder uses, and its
+         * alt text. Missing values get a placeholder so the row still identifies the image.
+         */
+        fun listLabel(src: String?, lines: String?, altText: String?): String {
+            val fileName = src.orEmpty().substringAfterLast('\\').substringAfterLast('/')
+                .ifBlank { "No image" }
+            val lineText = lines?.takeIf { it.isNotBlank() }?.let { "$it lines" } ?: "? lines"
+            val alt = altText.orEmpty().replace(Regex("\\s+"), " ").trim()
+                .let { if (it.length > LIST_ALT_TEXT_MAX) it.take(LIST_ALT_TEXT_MAX - 3).trimEnd() + "..." else it }
+                .ifBlank { "no alt text" }
+            return "$fileName | $lineText | $alt"
         }
     }
 }

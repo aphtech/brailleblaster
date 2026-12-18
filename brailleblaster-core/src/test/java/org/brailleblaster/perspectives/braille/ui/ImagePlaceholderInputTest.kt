@@ -16,6 +16,7 @@
 package org.brailleblaster.perspectives.braille.ui
 
 import org.brailleblaster.perspectives.braille.ui.ImagePlaceholder.Companion.inputProblems
+import org.brailleblaster.perspectives.braille.ui.ImagePlaceholder.Companion.listLabel
 import org.brailleblaster.perspectives.braille.ui.ImagePlaceholder.Field
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -49,5 +50,41 @@ class ImagePlaceholderInputTest {
     @Test
     fun everyProblemIsReportedInFieldOrder() {
         assertEquals(fields("", null, " "), listOf(Field.LINES, Field.IMAGE, Field.ALT_TEXT))
+    }
+
+    @Test
+    fun listLabelShowsFileLinesAndAltText() {
+        assertEquals(
+            listLabel("C:\\images\\map.png", "12", "A map of the city"),
+            "map.png | 12 lines | A map of the city"
+        )
+    }
+
+    @Test
+    fun listLabelAcceptsForwardSlashPathsFromTheBbz() {
+        assertEquals(listLabel("images/U04/p2.jpg", "3", "Diagram"), "p2.jpg | 3 lines | Diagram")
+    }
+
+    @Test
+    fun listLabelFallsBackWhenLinesOrAltAreMissing() {
+        assertEquals(listLabel("C:\\pic.png", null, null), "pic.png | ? lines | no alt text")
+        assertEquals(listLabel("C:\\pic.png", " ", "  "), "pic.png | ? lines | no alt text")
+    }
+
+    @Test
+    fun listLabelCollapsesLineBreaksInAltText() {
+        assertEquals(listLabel("a.png", "2", "line one\nline two\r\n  three"), "a.png | 2 lines | line one line two three")
+    }
+
+    @Test
+    fun listLabelTruncatesLongAltText() {
+        val alt = "x".repeat(100)
+        val label = listLabel("a.png", "2", alt)
+        assertEquals(label, "a.png | 2 lines | " + "x".repeat(57) + "...")
+    }
+
+    @Test
+    fun listLabelNamesAnImageWithNoPath() {
+        assertEquals(listLabel(null, "1", "x"), "No image | 1 lines | x")
     }
 }

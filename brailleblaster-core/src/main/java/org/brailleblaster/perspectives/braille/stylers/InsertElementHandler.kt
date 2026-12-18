@@ -31,7 +31,7 @@ import org.brailleblaster.utils.xml.UTD_NS
 class InsertElementHandler(manager: Manager, vi: ViewInitializer?, list: MapList?) : Handler(manager, vi!!, list!!) {
     val doc: BrailleDocument = manager.document
 
-    fun insertElement(m: InsertNodeMessage) {
+    fun insertElement(m: InsertNodeMessage): Element {
         val e = if (m.atStart) insertElementAtBeginning(m.subType, m.getValue("beginNewElement") as String?)
         else insertElementAtEnd(m.subType, m.getValue("beginNewElement") as String?)
 
@@ -51,6 +51,7 @@ class InsertElementHandler(manager: Manager, vi: ViewInitializer?, list: MapList
         }
 
         reformat(e, true)
+        return e
     }
 
     private fun insertElementAtBeginning(subType: SubType, beginNewElement: String?): Element {
