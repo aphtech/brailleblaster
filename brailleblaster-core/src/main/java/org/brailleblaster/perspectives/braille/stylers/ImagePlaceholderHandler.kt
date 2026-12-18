@@ -16,8 +16,10 @@
 package org.brailleblaster.perspectives.braille.stylers
 
 import nu.xom.Attribute
+import nu.xom.Element
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.perspectives.braille.Manager
+import org.brailleblaster.perspectives.braille.mapping.elements.ImagePlaceholderTextMapElement
 import org.brailleblaster.perspectives.braille.mapping.elements.WhiteSpaceElement
 import org.brailleblaster.perspectives.braille.mapping.maps.MapList
 import org.brailleblaster.perspectives.braille.messages.InsertNodeMessage
@@ -44,6 +46,7 @@ class ImagePlaceholderHandler(manager: Manager?, vi: ViewInitializer?, list: Map
 
             val wt = WhitespaceTransformer(manager)
             wt.transformWhiteSpace(list.current as WhiteSpaceElement, newPlaceholder)
+            addBlockAfterPlaceholderIfLast(newPlaceholder)
         } else {
             posList = list.findTextMapElementRange(
                 list.currentIndex,
@@ -67,11 +70,26 @@ class ImagePlaceholderHandler(manager: Manager?, vi: ViewInitializer?, list: Map
 
             val m = InsertNodeMessage(atStart, atEnd, BBX.BLOCK.IMAGE_PLACEHOLDER, null, attrs)
             val ieh = InsertElementHandler(manager, vi, list)
-            ieh.insertElement(m)
+            addBlockAfterPlaceholderIfLast(ieh.insertElement(m))
             //TODO: Per bug #67524, ensure lines after placeholder return to default style
             //This would be a good place for alt-text to show. And it should with NIMAS files too (#30992)
 
         }
+    }
+
+    /**
+     * A placeholder that ends the document gets a block after it, so the caret has somewhere to type.
+     * No page break is applied: the block stays on the image's page unless the image fills that page.
+     */
+    private fun addBlockAfterPlaceholderIfLast(placeholder: Element) {
+        val placeholderTME = manager.mapList.firstOrNull {
+            it is ImagePlaceholderTextMapElement && it.nodeParent === placeholder
+        } ?: return
+        if (manager.mapList.findNextNonWhitespace(manager.mapList.indexOf(placeholderTME) + 1) != null) return
+
+        val pilcrowTME = TrailingBlockInserter.appendPilcrowBlock(manager, TrailingBlockInserter.findLastBlock(manager))
+        text.setCursor(pilcrowTME.getStart(manager.mapList) + pilcrowTME.textLength())
+        text.setCurrent(text.view.caretOffset)
     }
 
     //This method assumes the current map element is an image placeholder
