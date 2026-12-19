@@ -24,6 +24,7 @@ import org.brailleblaster.bbx.BBX
 import org.brailleblaster.bbx.fixers2.ImportFixerCommon
 import org.brailleblaster.math.mathml.MathModuleUtils
 import org.brailleblaster.utd.exceptions.UTDInterruption
+import org.brailleblaster.utd.internal.xml.FastXPath
 import org.brailleblaster.utd.internal.xml.XMLHandler
 import org.brailleblaster.utd.utils.TableUtils
 import org.brailleblaster.utd.utils.TableUtils.TableTypes
@@ -72,7 +73,9 @@ class TableImportFixer : AbstractFixer() {
             }
             false
         }
-        if (detectTableTypeUntranslated(table) == TableTypes.NONTABLE) {
+        // A table of one row or one column is still a table in print: it stays one, and the braille
+        // formatter lays it out as a listed table
+        if (!isSingleRowOrColumn(table) && detectTableTypeUntranslated(table) == TableTypes.NONTABLE) {
             log.trace("Table is too big, stripping table elements")
             try {
                 stripTable(table)
@@ -90,6 +93,17 @@ class TableImportFixer : AbstractFixer() {
 
     companion object {
         private val log = LoggerFactory.getLogger(TableImportFixer::class.java)
+
+        /** Whether [table] has cells, all in one row or all in one column. */
+        internal fun isSingleRowOrColumn(table: Element): Boolean {
+            val cellsPerRow = table.childElements.filter { BBX.CONTAINER.TABLE_ROW.isA(it) }
+                .map { row -> row.childElements.count { isCell(it) } }
+                .filter { it > 0 }
+            return cellsPerRow.isNotEmpty() && (cellsPerRow.size == 1 || cellsPerRow.all { it == 1 })
+        }
+
+        private fun isCell(element: Element): Boolean = BBX.BLOCK.TABLE_CELL.isA(element) ||
+                (BBX._ATTRIB_FIXER_TODO.has(element) && BBX._ATTRIB_FIXER_TODO[element] == BBX.FixerTodo.TABLE_CELL_REAL)
 
         /**
          * Detect table type when given table has no braille, without changing the
@@ -141,6 +155,7 @@ class TableImportFixer : AbstractFixer() {
          *
          */
         fun stripUnusedCellElements(bbxTable: Element) {
+            movePageNumsBeforeTable(bbxTable)
             for (curRow in bbxTable.childElements) {
                 if (BBX.CONTAINER.TABLE_ROW.isA(curRow)) {
                     for (curCell in curRow.childElements.filter {
@@ -150,16 +165,51 @@ class TableImportFixer : AbstractFixer() {
                         BBX.transform(curCell, BBX.BLOCK.TABLE_CELL)
                         BBX._ATTRIB_FIXER_TODO.assertAndDetach(BBX.FixerTodo.TABLE_CELL_REAL, curCell)
                         for (curCellChild in curCell.childElements) {
-                            doUnwrap(curCellChild)
+                            doUnwrap(curCellChild, curCell)
                         }
                     }
                 }
             }
         }
 
-        private fun doUnwrap(curElement: Element) {
-            if (BBX.INLINE.isA(curElement)) {
+        /**
+         * A print page that starts inside a table: flattening the cell would turn its page number into
+         * cell text ("R43Lithium"), and the braille formatter can't place a page change inside a table.
+         * Each one becomes a page number block before the table, in order.
+         */
+        private fun movePageNumsBeforeTable(bbxTable: Element) {
+            val parent = bbxTable.parent ?: return
+            FastXPath.descendant(bbxTable).filterIsInstance<Element>()
+                .filter { BBX.SPAN.PAGE_NUM.isA(it) || BBX.BLOCK.PAGE_NUM.isA(it) }
+                .toList()
+                .forEach { pageNum ->
+                    pageNum.detach()
+                    if (BBX.SPAN.PAGE_NUM.isA(pageNum)) BBX.transform(pageNum, BBX.BLOCK.PAGE_NUM)
+                    parent.insertChild(pageNum, parent.indexOf(bbxTable))
+                }
+        }
+
+        /** A link from the print book (`a href`), which import keeps as a span. */
+        private fun isLink(element: Element): Boolean =
+            BBX.SPAN.OTHER.isA(element) && BBX._ATTRIB_ORIGINAL_ELEMENT.getOptional(element).orElse(null) == "a" &&
+                element.getAttribute("href") != null
+
+        /**
+         * Flattens [curElement] into [cell]. An id on an element that goes moves to the cell, when the cell has
+         * none, so a link to it (a table footnote) still finds the cell.
+         */
+        private fun doUnwrap(curElement: Element, cell: Element) {
+            // An image has no children, so it would be removed below: keep it in the cell. A link keeps its target,
+            // and a superscript or subscript its level.
+            if (BBX.INLINE.isA(curElement) || BBX.SPAN.IMAGE.isA(curElement) || isLink(curElement) ||
+                BBX.SPAN.SUPERSCRIPT.isA(curElement) || BBX.SPAN.SUBSCRIPT.isA(curElement)) {
                 return
+            }
+            curElement.getAttribute("id")?.let { id ->
+                if (cell.getAttribute("id") == null) {
+                    id.detach()
+                    cell.addAttribute(id)
+                }
             }
             if (BBX._ATTRIB_FIXER_TODO.has(curElement)
                 && BBX._ATTRIB_FIXER_TODO[curElement] == BBX.FixerTodo.LINE_BREAK
@@ -179,7 +229,7 @@ class TableImportFixer : AbstractFixer() {
                     nextNode
                 ) || BBX.CONTAINER.isA(nextNode))
             for (childElement in curElement.childElements) {
-                doUnwrap(childElement)
+                doUnwrap(childElement, cell)
             }
             val parent = curElement.parent
             val lastChild = curElement.childNodes.lastOrNull()

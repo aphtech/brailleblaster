@@ -70,7 +70,7 @@ object UebTypeforms {
 
     // Consecutive indices as ranges
     private fun runs(indices: List<Int>): List<IntRange> =
-        indices.fold(mutableListOf<IntRange>()) { acc, i ->
+        indices.fold(mutableListOf()) { acc, i ->
             if (acc.isNotEmpty() && acc.last().last == i - 1) acc[acc.size - 1] = acc.last().first..i else acc.add(i..i)
             acc
         }

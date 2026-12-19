@@ -41,7 +41,7 @@ class EmbosserOptionsView(parent: Composite, style: Int = SWT.BORDER or SWT.H_SC
             updateOptionsView(value)
         }
     var optionErrors: Set<OptionIdentifier> by Delegates.observable(linkedSetOf()) { _, _, newValue ->
-        validateListeners.onEach { it.onValidate(newValue) }
+        validateListeners.forEach { it.onValidate(newValue) }
     }
     private set
     private val validateListeners: MutableSet<ValidateListener> = mutableSetOf()

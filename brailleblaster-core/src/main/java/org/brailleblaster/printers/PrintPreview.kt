@@ -166,9 +166,7 @@ class PrintPreview private constructor(
             // Page navigataton panel
             val pageNavPanel = Composite(settingsWrapper, SWT.NONE)
             pageNavPanel.layoutData = GridData(SWT.CENTER, SWT.CENTER, true, false, 1, 1)
-            var rowLayout = RowLayout()
-            rowLayout.center = true
-            pageNavPanel.layout = rowLayout
+            pageNavPanel.layout = RowLayout().apply { center = true }
 
             curPage =
                 EasySWT.makeTextBuilder(pageNavPanel, SWT.BORDER or SWT.SINGLE)
@@ -200,9 +198,7 @@ class PrintPreview private constructor(
             // Find panel
             val findPanel = Composite(settingsWrapper, SWT.NONE)
             findPanel.layoutData = GridData(SWT.CENTER, SWT.CENTER, true, false, 1, 1)
-            rowLayout = RowLayout()
-            rowLayout.center = true
-            findPanel.layout = rowLayout
+            findPanel.layout = RowLayout().apply { center = true }
 
             EasySWT.newLabel(findPanel, "Find:")
 

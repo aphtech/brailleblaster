@@ -83,6 +83,11 @@ object Notify {
         if (BBIni.debugging && DEBUG_EXCEPTION) {
             //System.out.println("Throwing DebugException...");
             throw DebugException("Notify dialog message: $message")
+        } else if (Headless.active) {
+            // Command line export: nobody is there to close a dialog
+            log.warn("{}: {}", shellName, message, exception)
+            System.err.println("$shellName: $message")
+            return
         } else if (WPManager.getInstanceOrNull() != null
             && WPManager.display.thread !== Thread.currentThread()
         ) {

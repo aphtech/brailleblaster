@@ -39,7 +39,7 @@ class PefCommand : BaseBrailleExportCommand(), Exporter {
     @CommandLine.Parameters(paramLabel = "<output-file>", index = "1", description = ["The output file"])
     lateinit var outputFile: Path
     override fun call(): Int {
-        return Main.start(inputFile, brailleProfile = brailleProfile) {
+        return Main.start(inputFile, brailleProfile = brailleProfile, headless = true) {
             try {
                 val manager = it.currentManager
                 if (manager != null && !manager.isDefaultFile) {

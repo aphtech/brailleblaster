@@ -105,17 +105,113 @@ class BookToBBXConverterTest {
     }
 
     @Test
-    fun sidebar_removed_issue5265() {
-        convertAndAssert("<sidebar><p>test</p><p>test2</p></sidebar>")
-            .nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("test")
-            }.nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("test2")
-            }.noNextChild()
+    fun sidebarIsABox() {
+        convertAndAssertFirst("<sidebar><p>test</p><p>test2</p></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("test") }
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("test2") }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarInASidebarIsABoxInAFullBox() {
+        convertAndAssertFirst("<sidebar><p>outer</p><sidebar><p>inner</p></sidebar></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Full Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("outer") }
+            .nextChildIs { inner ->
+                inner.isContainer(BBX.CONTAINER.BOX).hasOverrideStyle("Box")
+                    .onlyChildIs().isBlockDefaultStyle("Body Text").hasText("inner")
+            }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarThreeDeepJoinsTheBoxItIsIn() {
+        convertAndAssertFirst("<sidebar><sidebar><p>middle</p><sidebar><p>deepest</p></sidebar></sidebar></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Full Box")
+            .onlyChildIs()
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("middle") }
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("deepest") }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarInATableCellHasNoBox() {
+        convertAndAssertFirst("<table><tr><td><sidebar><p>note</p></sidebar></td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).onlyChildIsText("note") }
+            }
+    }
+
+    @Test
+    fun sidebarWithNoTextHasNoBox() {
+        convertAndAssertFirst("<sidebar><imggroup><img src=\"a.jpg\" alt=\"\"/></imggroup></sidebar>")
+            .isContainer(BBX.CONTAINER.IMAGE)
+    }
+
+    @Test
+    fun sidebarHoldingOnlyASidebarWithNoTextIsABox() {
+        convertAndAssertFirst("<sidebar><p>outer</p><sidebar><imggroup><img src=\"a.jpg\" alt=\"\"/></imggroup></sidebar></sidebar>")
+            .isContainer(BBX.CONTAINER.BOX)
+            .hasOverrideStyle("Box")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("outer") }
+            .nextChildIs { it.isContainer(BBX.CONTAINER.IMAGE) }
+            .noNextChild()
+    }
+
+    private fun XMLElementAssert.isTranscribersNote(text: String) = isBlockWithOverrideStyle("7-5")
+        .onlyChildIs().isInlineEmphasis(EmphasisType.TRANS_NOTE).onlyChildIsText(text)
+
+    @Test
+    fun optionalProdnoteInAnImageIsATranscribersNoteAfterIt() {
+        convertAndAssert(
+            "<imggroup><img src=\"a.jpg\" alt=\"\"/><caption>A chemist in a lab.</caption>"
+                + "<prodnote render=\"optional\">Image is spanning on 2 Pages</prodnote></imggroup>"
+        )
+            .nextChildIs { image ->
+                image.isContainer(BBX.CONTAINER.IMAGE)
+                    .nextChildIs { it.isContainer(BBX.CONTAINER.CAPTION).onlyChildIs().hasText("A chemist in a lab.") }
+                    .noNextChild()
+            }
+            .nextChildIs { it.isTranscribersNote("Image is spanning on 2 Pages") }
+            .noNextChild()
+    }
+
+    @Test
+    fun optionalProdnoteIsATranscribersNoteInPlace() {
+        convertAndAssert("<p>before</p><prodnote render=\"optional\"><p>one</p><p>two</p></prodnote><p>after</p>")
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("before") }
+            .nextChildIs { it.isTranscribersNote("one") }
+            .nextChildIs { it.isTranscribersNote("two") }
+            .nextChildIs { it.isBlockDefaultStyle("Body Text").hasText("after") }
+            .noNextChild()
+    }
+
+    @Test
+    fun requiredProdnoteInAnImageIsItsDescription() {
+        convertAndAssert("<imggroup><img src=\"a.jpg\" alt=\"\"/><prodnote>A beaker of water.</prodnote></imggroup>")
+            .nextChildIs { image ->
+                image.isContainer(BBX.CONTAINER.IMAGE)
+                    .nextChildIs { note -> note.isContainer(BBX.CONTAINER.PRODNOTE).onlyChildIs().hasText("A beaker of water.") }
+                    .noNextChild()
+            }
+            .noNextChild()
+    }
+
+    @Test
+    fun sidebarInAListItemComesOutOfTheList() {
+        convertAndAssert("<list><li>one<sidebar><p>aside</p></sidebar></li><li>two</li></list>")
+            .nextChildIs { it.isContainerListType(BBX.ListType.NORMAL) }
+            .nextChildIs { it.isContainer(BBX.CONTAINER.BOX).hasOverrideStyle("Box") }
+            .nextChildIs { it.isContainerListType(BBX.ListType.NORMAL) }
+            .noNextChild()
     }
 
     // --------------------- Complicated lists -----------------------
@@ -1861,6 +1957,163 @@ class BookToBBXConverterTest {
     }
 
     @Test
+    fun tableHeaderCellsAndSpansAreKept() {
+        convertAndAssertFirst(
+            "<table>"
+                + "<thead><tr><th rowspan='2'>Element</th><th colspan='2'>Mass</th></tr>"
+                + "<tr><th>Low</th><th>High</th></tr></thead>"
+                + "<tbody><tr><th>Iron</th><td>1</td><td>2</td></tr></tbody>"
+                + "</table>"
+        )
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.HEAD)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "th").hasAttribute("rowspan", "2") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "th").hasAttribute("colspan", "2") }
+                    .noNextChild()
+            }.nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.HEAD)
+            }.nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "th").hasText("Iron") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasBBNamespaceAttribute("origElement", "td") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL) }
+                    .noNextChild()
+            }.noNextChild()
+    }
+
+    @Test
+    fun tableOfOneCellStaysATable() {
+        convertAndAssertFirst("<table><caption>Table 5</caption><tbody><tr><td>only</td></tr></tbody></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { caption -> caption.isContainer(BBX.CONTAINER.CAPTION).onlyChildIs().isBlock(BBX.BLOCK.DEFAULT).hasText("Table 5") }
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("only") }
+                    .noNextChild()
+            }.noNextChild()
+    }
+
+    @Test
+    fun tableCellKeepsItsImage() {
+        convertAndAssertFirst(
+            "<table><tr><td>Map</td><td><p><img src='map.jpg' alt=''/></p></td></tr>"
+                + "<tr><td>Key</td><td>Text</td></tr></table>"
+        )
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Map") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).onlyChildIs().isSpan(BBX.SPAN.IMAGE).hasAttributeBB(BBX.SPAN.IMAGE.ATTRIB_SOURCE, "map.jpg") }
+                    .noNextChild()
+            }.nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL) }
+            .noNextChild()
+    }
+
+    @Test
+    fun tableOfOneRowStaysATable() {
+        convertAndAssertFirst("<table><tr><td>North</td><td>South</td><td>East</td></tr></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("North") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("South") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("East") }
+                    .noNextChild()
+            }.noNextChild()
+    }
+
+    @Test
+    fun tableOfOneColumnStaysATable() {
+        convertAndAssertFirst("<table><thead><tr><th>Planets</th></tr></thead><tbody><tr><td>Mars</td></tr><tr><td>Venus</td></tr></tbody></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.HEAD).onlyChildIs().isBlock(BBX.BLOCK.TABLE_CELL).hasText("Planets") }
+            .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL).onlyChildIs().hasText("Mars") }
+            .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL).onlyChildIs().hasText("Venus") }
+            .noNextChild()
+    }
+
+    @Test
+    fun pageNumbersInCellsGoBeforeTheTable() {
+        convertAndAssert(
+            "<table>"
+                + "<tr><td>Lead</td><td>Pb</td></tr>"
+                + "<tr><td><p><pagenum id=\"pR43\" page=\"normal\">R43</pagenum>Lithium</p></td><td>Li</td></tr>"
+                + "<tr><td><p><pagenum id=\"pR44\" page=\"normal\">R44</pagenum></p>Sodium</td><td>Na</td></tr>"
+                + "</table>"
+        )
+            .nextChildIs { it.isBlock(BBX.BLOCK.PAGE_NUM).hasText("R43") }
+            .nextChildIs { it.isBlock(BBX.BLOCK.PAGE_NUM).hasText("R44") }
+            .nextChildIs { table ->
+                table.isContainer(BBX.CONTAINER.TABLE)
+                    .nextChildIs { it.isContainerTableRowType(BBX.TableRowType.NORMAL) }
+                    .nextChildIs { row ->
+                        row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                            .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Lithium") }
+                            .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Li") }
+                    }
+                    .nextChildIs { row ->
+                        row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                            .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("Sodium") }
+                    }
+            }
+            .noNextChild()
+    }
+
+    @Test
+    fun subscriptAndSuperscript() {
+        convertAndAssertFirst("<p>H<sub>2</sub>O and 10<sup>23</sup></p>")
+            .isBlock(BBX.BLOCK.DEFAULT)
+            .nextChildIsText("H")
+            .nextChildIs { it.isSpan(BBX.SPAN.SUBSCRIPT).hasText("2") }
+            .nextChildIsText("O and 10")
+            .nextChildIs { it.isSpan(BBX.SPAN.SUPERSCRIPT).hasText("23") }
+            .noNextChild()
+    }
+
+    @Test
+    fun subscriptAndSuperscriptStayInTableCells() {
+        convertAndAssertFirst("<table><tr><td>Hg<sub>2</sub><sup>2+</sup></td><td>Mercury(I) ion</td></tr><tr><td>a</td><td>b</td></tr></table>")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { cell ->
+                        cell.isBlock(BBX.BLOCK.TABLE_CELL)
+                            .nextChildIsText("Hg")
+                            .nextChildIs { it.isSpan(BBX.SPAN.SUBSCRIPT).hasText("2") }
+                            .nextChildIs { it.isSpan(BBX.SPAN.SUPERSCRIPT).hasText("2+") }
+                            .noNextChild()
+                    }
+            }
+    }
+
+    @Test
+    fun tableFootnoteKeepsItsLinkAndTarget() {
+        convertAndAssertFirst(
+            "<table>"
+                + "<tr><td>Nitric oxide<a href=\"#fn1\">*</a></td><td>NO</td></tr>"
+                + "<tr><td colspan=\"2\"><p id=\"fn1\">*Does not obey the octet rule</p></td></tr>"
+                + "</table>"
+        )
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { cell ->
+                        cell.isBlock(BBX.BLOCK.TABLE_CELL)
+                            .nextChildIsText("Nitric oxide")
+                            .nextChildIs { it.isSpan(BBX.SPAN.OTHER).hasAttribute("href", "#fn1").hasText("*") }
+                    }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("NO") }
+            }
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .onlyChildIs().isBlock(BBX.BLOCK.TABLE_CELL).hasAttribute("id", "fn1")
+                    .hasText("*Does not obey the octet rule")
+            }
+            .noNextChild()
+    }
+
+    @Test
     fun tableTest() {
         convertAndAssertFirst(
             "<table>"
@@ -2097,6 +2350,7 @@ class BookToBBXConverterTest {
                     .nextChildIs { childAssert2 ->
                         childAssert2
                             .isBlock(BBX.BLOCK.TABLE_CELL)
+                            .nextChildIs { it.isSpan(BBX.SPAN.IMAGE).hasAttributeBB(BBX.SPAN.IMAGE.ATTRIB_SOURCE, "test.jpg") }
                             .nextChildIsText("paragraph 1 paragraph 2")
                             .noNextChild()
                     }.noNextChild()
@@ -2140,9 +2394,12 @@ class BookToBBXConverterTest {
                 rowAssert
                     .isContainerTableRowType(BBX.TableRowType.NORMAL)
                     .nextChildIs { cellAssert ->
+                        // The cell keeps its image, as a span: it is not made a container
                         cellAssert
                             .isBlock(BBX.BLOCK.TABLE_CELL)
-                            .noNextChild()
+                            .onlyChildIs()
+                            .isSpan(BBX.SPAN.IMAGE)
+                            .hasAttributeBB(BBX.SPAN.IMAGE.ATTRIB_SOURCE, "test.jpg")
                     }.nextChildIs { cellAssert ->
                         cellAssert
                             .isBlock(BBX.BLOCK.TABLE_CELL)
@@ -2152,46 +2409,39 @@ class BookToBBXConverterTest {
             }.noNextChild()
     }
 
+    /** A table of one cell is kept as a table, and its cell's list is flattened like any other cell's. */
     @Test
-    fun tableNonWithListAndText() {
-        convertAndAssert(
+    fun tableOfOneCellWithListAndText() {
+        convertAndAssertFirst(
             "<table><tr>"
                 + "<td>test <list><li>words</li></list></td>"
                 + "</tr></table>"
         )
-            .nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("test")
-            }.nextChildIs { childAssert ->
-                childAssert
-                    .isContainerListType(BBX.ListType.NORMAL)
-                    .nextChildIs { childAssert2 ->
-                        childAssert2
-                            .isBlock(BBX.BLOCK.LIST_ITEM)
-                            .hasStyle("L1-3")
-                            .hasText("words")
-                    }.noNextChild()
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("test  words") }
+                    .noNextChild()
             }.noNextChild()
     }
 
+    /** A table of one row keeps its empty cell, so the other cells stay in their columns. */
     @Test
-    fun tableNonWithEmptyTableCell() {
-        convertAndAssert(
+    fun tableOfOneRowWithEmptyTableCell() {
+        convertAndAssertFirst(
             "<table><tbody><tr>"
                 + "<td>before</td>"
                 + "<td/>"
                 + "<td>after</td>"
                 + "</tr></tbody></table>"
         )
-            .nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("before")
-            }.nextChildIs { childAssert ->
-                childAssert
-                    .isBlockDefaultStyle("Body Text")
-                    .hasText("after")
+            .isContainer(BBX.CONTAINER.TABLE)
+            .nextChildIs { row ->
+                row.isContainerTableRowType(BBX.TableRowType.NORMAL)
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("before") }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).noNextChild() }
+                    .nextChildIs { it.isBlock(BBX.BLOCK.TABLE_CELL).hasText("after") }
+                    .noNextChild()
             }.noNextChild()
     }
 

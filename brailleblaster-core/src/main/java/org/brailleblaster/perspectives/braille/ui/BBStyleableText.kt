@@ -225,14 +225,14 @@ class BBStyleableText(parent: Composite, buttonPanel: Composite?, buttons: Int, 
         text.addExtendedModifyListener { event: ExtendedModifyEvent ->
             if (event.replacedText.contains(LINE_BREAK)) {
                 val startLine = text.getLineAtOffset(event.start) + 1
-                var index = 0
-                while (event.replacedText.indexOf(LINE_BREAK, index) != -1) {
+                var index = event.replacedText.indexOf(LINE_BREAK, 0)
+                while (index >= 0) {
                     if (startLine >= margins.size) {
                         log.error("Tried to delete a margin that did not exist. StartLine: " + startLine + " margins size:" + margins.size)
                         break
                     }
                     margins.removeAt(startLine)
-                    index = event.replacedText.indexOf(LINE_BREAK, index) + 1
+                    index = event.replacedText.indexOf(LINE_BREAK, index + 1)
                 }
             }
         }

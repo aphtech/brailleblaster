@@ -15,130 +15,50 @@
  */
 package org.brailleblaster.perspectives.braille.document;
 
-import org.brailleblaster.GuiTest;
-import java.io.File;
+import static org.brailleblaster.perspectives.braille.document.FindReplaceBotHelper.addFindStyle;
+import static org.brailleblaster.perspectives.braille.document.FindReplaceBotHelper.addReplaceStyle;
+import static org.brailleblaster.perspectives.braille.document.FindReplaceBotHelper.openFormatting;
+import static org.brailleblaster.perspectives.braille.document.FindReplaceBotHelper.replaceAndReplaceAllAgree;
+import static org.brailleblaster.perspectives.braille.document.FindReplaceBotHelper.startSearch;
 
-import org.brailleblaster.TestFiles;
-import org.brailleblaster.TestUtils;
-import org.brailleblaster.testrunners.BBTestRunner;
+import org.brailleblaster.GuiTest;
 import org.brailleblaster.testrunners.TestXMLUtils;
-import org.eclipse.swt.SWT;
-import org.eclipse.swtbot.swt.finder.SWTBot;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import nu.xom.Document;
 
+/**
+ * Replacing styles. Each test runs Replace and Replace All and checks they give the same result. Containers,
+ * such as boxes, can't be chosen under Replace With, so they aren't tested here.
+ */
 @GuiTest
 public class FindReplaceStylesTest {
-    private static final Logger log = LoggerFactory.getLogger(FindReplaceStylesTest.class);
     private final String regP = "This is a regular paragraph.";
     private final String cHead = "We made this a centered heading.";
     private final Document TEST_FILE = TestXMLUtils.generateBookDoc("", "<p>" + regP + "</p>");
     private final Document alreadyHeading = TestXMLUtils.generateBookDoc("",
             "<h1>" + regP + "</h1>" + "<h1>" + regP + "</h1>");
 
-    @Test(enabled = false)
+    @Test
     public void makeHeading() {
-
-        BBTestRunner bb = new BBTestRunner(TEST_FILE);
-        FindReplaceBotHelper.openDialog(bb);
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Centered Heading");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText(regP);
-        bot.comboBox(1).setText(cHead);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-
-        String afterXml = TestXMLUtils.toXMLnoNS(bb.getDoc().getRootElement());
-        log.debug("Log Replaced Text " + afterXml);
-
-        TestUtils.getInnerSection(bb, true).child(0).hasOverrideStyle("Centered Heading").nextChildIsText(cHead);
-
+        String result = replaceAndReplaceAllAgree(TEST_FILE, bb -> {
+            startSearch(bb, regP, cHead, false);
+            openFormatting(bb);
+            addReplaceStyle(bb, "Heading 1");
+        });
+        Assert.assertTrue(result.startsWith(cHead + " | emphasis [] | styles [" + cHead + ":Centered Heading]"), result);
     }
 
-    @Test(enabled = false)
-    public void makeList() {
-        BBTestRunner bb = new BBTestRunner(TEST_FILE);
-        bb.textViewTools.pressShortcut(SWT.CTRL, 'f');
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Centered Heading");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText(regP);
-        String list = "We made this a list item.";
-        bot.comboBox(1).setText(list);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-
-        String afterXml = TestXMLUtils.toXMLnoNS(bb.getDoc().getRootElement());
-        log.debug("Log Replaced Text " + afterXml);
-
-        bb.assertRootSectionFirst_NoBrlCopy().hasOverrideStyle("Centered Heading").nextChildIsText(list);
-    }
-
-    @Test(enabled = false)
-    public void makeBox() {
-        BBTestRunner bb = new BBTestRunner(TEST_FILE);
-        bb.textViewTools.pressShortcut(SWT.CTRL, 'f');
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(1).select("Box");
-        FindReplaceBotHelper.modifyReplace(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText(regP);
-        bot.comboBox(1).setText("");
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-
-        String afterXml = TestXMLUtils.toXMLnoNS(bb.getDoc().getRootElement());
-        log.debug("Log Replaced Text for Box" + afterXml);
-
-        TestUtils.getInnerSection(bb, true).child(0).hasOverrideStyle("Box").child(0).nextChildIsText(regP);
-    }
-
-    @Test(enabled = false)
+    /** No Find text, Find Heading 1: the text of each heading is replaced */
+    @Test
     public void findNoTextThenReplace() {
-
-        BBTestRunner bb = new BBTestRunner(alreadyHeading);
-        bb.textViewTools.pressShortcut(SWT.CTRL, 'f');
-        SWTBot bot = bb.activeShell().bot();
-        bot = FindAndReplaceTest.cleanSettings(bot, bb);
-        FindReplaceBotHelper.clickFormatting(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.list(0).select("Centered Heading");
-        FindReplaceBotHelper.modifyFind(bb);
-        FindReplaceBotHelper.done(bb);
-        bot = TestUtils.refreshReturnActiveBot(bb);
-        bot.comboBox(0).setText("");
-        bot.comboBox(1).setText(cHead);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-        FindReplaceBotHelper.clickReplace(bb);
-
-        String afterXml = TestXMLUtils.toXMLnoNS(bb.getDoc().getRootElement());
-        log.debug("Log Replaced Text " + afterXml);
-
-        TestUtils.getInnerSection(bb, true).child(0).hasStyle("Centered Heading").nextChildIsText(cHead);
-
-        TestUtils.getInnerSection(bb, true).child(1).hasStyle("Centered Heading").nextChildIsText(cHead);
+        String result = replaceAndReplaceAllAgree(alreadyHeading, bb -> {
+            startSearch(bb, "", cHead, false);
+            openFormatting(bb);
+            addFindStyle(bb, "Heading 1");
+        });
+        // The headings keep their style; only the text changes
+        Assert.assertTrue(result.contains("styles [" + cHead + ":Centered Heading, " + cHead + ":Centered Heading]"), result);
     }
-
 }

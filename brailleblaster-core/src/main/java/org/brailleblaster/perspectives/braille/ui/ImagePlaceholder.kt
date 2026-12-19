@@ -206,19 +206,27 @@ class ImagePlaceholder(bbData: BBSelectionData) {
         //Modify existing placeholder's lines and/or path
         //Nothing entered / invalid input - do nothing
         //Likewise, cancelling the dialog should do nothing if on an existing placeholder.
-        lines = linesText.text.toInt()
         val altText = altTextText.text
 
         if (manager.isEmptyDocument){
             manager.notify(localeHandler["emptyDocMenuWarning"])
             return
         }
-        else if (lines == null || imagePath == null || altText.isNullOrEmpty()) {
-            //println("No input provided; closing dialog without changes")
-            manager.notify("Please provide a number of lines, an image path, and alt text to insert an image placeholder.")
+        // Tell the user what to fix instead of failing on a missing or bad value
+        val problems = inputProblems(linesText.text, linesPerPage, imagePath, altText)
+        if (problems.isNotEmpty()) {
+            manager.notify(problems.joinToString("\n") { it.message })
+            when (problems.first().field) {
+                Field.LINES -> linesText.setFocus()
+                Field.IMAGE -> insertImageButton.setFocus()
+                Field.ALT_TEXT -> altTextText.setFocus()
+            }
             return
         }
-        else if (manager.mapList.current is ImagePlaceholderTextMapElement) {
+        lines = linesText.text.trim().toInt()
+        val lines = lines!!
+        val imagePath = imagePath!!
+        if (manager.mapList.current is ImagePlaceholderTextMapElement) {
             //println("Updating existing image placeholder")
             ImagePlaceholderHandler(manager, manager.viewInitializer, manager.mapList)
                 .updateImagePlaceholder(lines, imagePath, altText)
@@ -229,8 +237,7 @@ class ImagePlaceholder(bbData: BBSelectionData) {
                 .insertNewImagePlaceholder(lines, imagePath, altText)
         }
         else{
-            //Un-editable position selected; do nothing.
-            //println("Cannot insert image placeholder at current position; closing dialog without changes")
+            manager.notify("An image placeholder cannot go at the cursor. Move the cursor into the text and try again.")
             return
         }
 
@@ -260,8 +267,8 @@ class ImagePlaceholder(bbData: BBSelectionData) {
 
     private fun refreshValues(node: Element) {
         println("Current image placeholder element: ${node.toXML()}")
-        lines = node.getAttributeValue("skipLines", UTD_NS).toInt()
-        linesText.text = lines.toString()
+        lines = node.getAttributeValue("skipLines", UTD_NS)?.toIntOrNull()
+        linesText.text = lines?.toString() ?: ""
         imagePath = node.getAttributeValue("src", UTD_NS)
         pathLabel.text = "Path: $imagePath"
         altTextText.text = node.getAttributeValue("alt", UTD_NS) ?: ""
@@ -285,5 +292,29 @@ class ImagePlaceholder(bbData: BBSelectionData) {
         }
 
         return imageStrings
+    }
+
+    enum class Field { LINES, IMAGE, ALT_TEXT }
+
+    data class InputProblem(val field: Field, val message: String)
+
+    companion object {
+        /**
+         * What is wrong with the dialog's values, in the order of the fields, so the user can be
+         * told what to fix. Empty when an image placeholder can be inserted. Lines must be fewer
+         * than [linesPerPage] so the image fits on one page.
+         */
+        fun inputProblems(linesText: String, linesPerPage: Int, imagePath: String?, altText: String?): List<InputProblem> = buildList {
+            val maxLines = linesPerPage - 1
+            val lines = linesText.trim().toIntOrNull()
+            when {
+                linesText.isBlank() ->
+                    add(InputProblem(Field.LINES, "Type the number of blank lines the image needs in Number of lines."))
+                lines == null || lines < 1 || lines > maxLines ->
+                    add(InputProblem(Field.LINES, "Number of lines must be a whole number from 1 to $maxLines so the image fits on one page."))
+            }
+            if (imagePath.isNullOrBlank()) add(InputProblem(Field.IMAGE, "Choose an image with the Select Image button."))
+            if (altText.isNullOrBlank()) add(InputProblem(Field.ALT_TEXT, "Type a description of the image in Alt Text."))
+        }
     }
 }

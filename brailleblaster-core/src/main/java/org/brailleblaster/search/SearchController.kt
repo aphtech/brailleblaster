@@ -35,12 +35,6 @@ class SearchController(private val m: Manager, private val click: Click) {
         return replaceAll!!.replaceAll(click)
     }
 
-    fun recordSuccessfulClick() {
-        val end = viewCon!!.currentViewState
-        click.found = end
-        addToMemory(click)
-    }
-
     fun recordSuccessfulReplacement() {
         val end = viewCon!!.currentViewState
         click.replaced = end

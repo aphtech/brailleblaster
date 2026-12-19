@@ -19,6 +19,7 @@ import nu.xom.Element
 import nu.xom.Node
 import org.brailleblaster.bbx.BBX
 import org.brailleblaster.exceptions.CursorMovementException
+import org.brailleblaster.archiver2.BbzResources
 import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.perspectives.braille.mapping.elements.*
 import org.brailleblaster.perspectives.braille.mapping.interfaces.Uneditable
@@ -99,11 +100,7 @@ class TextView(manager: Manager, sash: Composite) : WPView(manager, sash) {
         super.initializeListeners()
         view.addSelectionListener(object : SelectionAdapter() {
             override fun widgetSelected(e: SelectionEvent) {
-                if (e.x != e.y) { //only fire if something's actually being selected (prevents weird edge cases)
-                    setSelection()
-                } else {
-                    setSelection()
-                }
+                setSelection()
             }
         }.also { selectionListener = it })
         val vkl = TextVerifyKeyListener(manager, this, state, selection, validator, editRecorder)
@@ -226,8 +223,10 @@ class TextView(manager: Manager, sash: Composite) : WPView(manager, sash) {
                       val src = current.nodeParent.getAttributeValue("src", UTD_NS)
                       try {
                           if (!src.isNullOrEmpty()) {
-                              println("Opening image placeholder with src: $src")
-                              Desktop.getDesktop().open(java.io.File(src))
+                              // Once saved, the image is stored in the BBZ under a relative path
+                              val file = BbzResources.fileForViewing(manager.archiver, src)
+                              if (file != null) Desktop.getDesktop().open(file.toFile())
+                              else logger.warn("Image placeholder image not found: {}", src)
                           }
                       } catch (ex: Exception) {
                           logger.warn("Error opening image placeholder: " + ex.message)

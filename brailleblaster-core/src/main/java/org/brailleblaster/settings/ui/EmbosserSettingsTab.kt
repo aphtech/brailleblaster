@@ -19,12 +19,11 @@ import org.brailleblaster.embossers.EmbosserConfig
 import org.brailleblaster.embossers.EmbosserConfigList
 import org.brailleblaster.embossers.EmbosserEditDialog
 import org.brailleblaster.embossers.EmbossingUtils.embossersFile
-import org.brailleblaster.utils.localization.LocaleHandler.Companion.getDefault
 import org.brailleblaster.utd.UTDTranslationEngine
+import org.brailleblaster.utils.localization.LocaleHandler.Companion.getDefault
 import org.brailleblaster.utils.swt.EasySWT
 import org.eclipse.jface.window.Window
 import org.eclipse.swt.SWT
-import org.eclipse.swt.events.SelectionEvent
 import org.eclipse.swt.layout.GridData
 import org.eclipse.swt.layout.GridLayout
 import org.eclipse.swt.layout.RowLayout
@@ -49,16 +48,13 @@ class EmbosserSettingsTab(folder: TabFolder?) : SettingsUITab {
         defaultEmbosserGroup.text = localeHandler["EmbosserSettingsTab.defaultEmbosserSettings"]
         defaultEmbosserGroup.layout = GridLayout(2, true)
         EasySWT.addLabel(defaultEmbosserGroup, localeHandler["EmbosserSettingsTab.defaultEmbosser"])
-        var embosserComboBuilder = EasySWT.makeComboDropdown(defaultEmbosserGroup)
-            .add(localeHandler["EmbosserSettingsTab.lastUsedEmbosser"])
         embosserList = EmbosserConfigList.loadEmbossers(embossersFile)
         val defaultSelection =
             if (embosserList.isUseLastEmbosser) 0
             else embosserList.indexOf(embosserList.defaultEmbosser) + 1
 
-        for (e in embosserList) {
-            embosserComboBuilder = embosserComboBuilder.add(e.name)
-        }
+        val embosserComboBuilder = embosserList.fold(EasySWT.makeComboDropdown(defaultEmbosserGroup)
+            .add(localeHandler["EmbosserSettingsTab.lastUsedEmbosser"])) { acc, e -> acc.add(e.name) }
         defaultEmbosserCombo = embosserComboBuilder.select(defaultSelection).get()
         val embosserButtonsContainer = Composite(defaultEmbosserGroup, SWT.NONE)
         val gd = GridData(SWT.RIGHT, SWT.CENTER, true, true, 2, 1)
@@ -77,7 +73,7 @@ class EmbosserSettingsTab(folder: TabFolder?) : SettingsUITab {
                 .text(localeHandler["EmbosserSettingsTab.removeEmbosser"])
                 .onSelection { removeEmbosser() }
                 .get()
-        EasySWT.addSelectionListener(defaultEmbosserCombo) { it: SelectionEvent -> defaultEmbosserSelected() }
+        EasySWT.addSelectionListener(defaultEmbosserCombo) { _ -> defaultEmbosserSelected() }
         // make sure add/edit/remove buttons match current selection.
         defaultEmbosserSelected()
     }

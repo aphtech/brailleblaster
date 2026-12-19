@@ -16,6 +16,9 @@
 package org.brailleblaster.archiver2
 
 import org.brailleblaster.BBIni
+import org.brailleblaster.metadata.BookMetadata
+import org.brailleblaster.metadata.MetadataImport
+import org.brailleblaster.utd.internal.xml.XMLHandler
 import org.brailleblaster.pandoc.DocxPageBreaks
 import org.brailleblaster.pandoc.FixImage
 import org.brailleblaster.pandoc.FixMathML
@@ -29,6 +32,7 @@ import org.slf4j.LoggerFactory
 import java.io.*
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.io.path.absolutePathString
@@ -48,17 +52,53 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
             else -> null
         }
 
-        // run pandoc
-        val (bbxFile, fileTabName) = pandocImport(file.toString(), fromFormat)
-        val newFilePath = FileSystems.getDefault().getPath(bbxFile)
+        // run pandoc, writing the book's images to a temporary folder
+        val mediaDir = Files.createTempDirectory("bb-pandoc-media-")
+        try {
+            val (bbxFile, fileTabName) = pandocImport(file.toString(), fromFormat, mediaDir)
+            val newFilePath = FileSystems.getDefault().getPath(bbxFile)
 
-        // attempt to load file
-        archiver = ArchiverFactory.load(newFilePath)
-        // set new file name to be set in window tab
-        archiver.newPath = Paths.get(fileTabName)
+            // attempt to load file; this copies the extracted images into the new BBZ
+            archiver = ArchiverFactory.load(newFilePath)
+            // set new file name to be set in window tab
+            archiver.newPath = Paths.get(fileTabName)
+        } finally {
+            mediaDir.toFile().deleteRecursively()
+        }
         // Set where the document was really imported from, not the temp bbx.
         archiver.importedFrom = file
+        if (archiver is BBZArchiver) {
+            // The archiver was made from pandoc's temporary BBX; the title default comes from the real file
+            archiver.metadata = archiver.metadata.withDefaults(BBZArchiver.defaultTitleFor(file))
+            when (fileData.type) {
+                ArchiverFactory.Types.EPUB -> epubMetadata(file)
+                ArchiverFactory.Types.DOCX -> docxMetadata(file)
+                else -> null
+            }?.let { archiver.metadata = archiver.metadata.merge(it) }
+        }
         return archiver
+    }
+
+    /** The metadata in an EPUB's package document; pandoc does not carry it into the BBX. */
+    internal fun epubMetadata(epub: Path): BookMetadata? = try {
+        FileSystems.newFileSystem(epub).use { zip ->
+            OPFUtils.findOPFFilesInFolder(zip.getPath("/")).firstOrNull()
+                ?.let { MetadataImport.fromOpf(XMLHandler().load(it)) }
+        }
+    } catch (e: Exception) {
+        log.warn("Could not read the metadata of {}", epub, e)
+        null
+    }
+
+    /** The title and description Word keeps in `docProps/core.xml`; pandoc does not carry them over. */
+    internal fun docxMetadata(docx: Path): BookMetadata? = try {
+        FileSystems.newFileSystem(docx).use { zip ->
+            zip.getPath("/docProps/core.xml").takeIf { Files.exists(it) }
+                ?.let { MetadataImport.fromDocxCoreProperties(XMLHandler().load(it)) }
+        }
+    } catch (e: Exception) {
+        log.warn("Could not read the document properties of {}", docx, e)
+        null
     }
 
     override val extensionsAndDescription: Map<String, String> = mapOf(
@@ -73,7 +113,7 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
     )
 
     @Throws(Exception::class)
-    private fun pandocImport(filename: String, fromFormat: String?): Pair<String, String> {
+    private fun pandocImport(filename: String, fromFormat: String?, mediaDir: Path): Pair<String, String> {
         val wrkDir: File
         val outFilename: String
 
@@ -102,7 +142,9 @@ object PandocArchiverLoader : ArchiverFactory.FileLoader {
             newFilename = bbFile.absolutePath
             val command = mutableListOf(
                 PANDOC_CMD,
-                "--from=$fromFormat"
+                "--from=$fromFormat",
+                // Images are written here and referenced by absolute path, then copied into the BBZ
+                "--extract-media=${mediaDir.toAbsolutePath()}"
             )
 
             val isDocx = fromFormat?.startsWith("docx") == true

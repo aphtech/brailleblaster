@@ -109,13 +109,11 @@
 		/>
 	</entry>
 	
-	<!-- Issue #5265: Remove sidebar styles from publisher -->
+	<!-- Sidebars are boxes; they nest one deep, and a table cell can't hold one -->
 	<entry>
-		<matcher type="org.brailleblaster.bbx.utd.BBXElementMatcher"
-				 containerType="BOX"
-		/>
-		<fixer type="org.brailleblaster.bbx.fixers.UnwrappingImportFixer"
-			   comment="Remove publisher sidebars"
+		<matcher type="org.brailleblaster.bbx.fixers.SidebarImportFixer$UnstyledBoxMatcher" />
+		<fixer type="org.brailleblaster.bbx.fixers.SidebarImportFixer"
+			   comment="Sidebars: box lines"
 		/>
 	</entry>
 	
@@ -332,6 +330,14 @@
 		/>
 	</entry>
 	
+	<!-- Order: after floating text is in blocks, so each block of a note becomes one transcriber's note -->
+	<entry>
+		<matcher type="org.brailleblaster.bbx.fixers.OptionalProdnoteImportFixer$Matcher" />
+		<fixer type="org.brailleblaster.bbx.fixers.OptionalProdnoteImportFixer"
+			   comment="Optional production notes: transcriber's notes"
+		/>
+	</entry>
+
 	<!-- 
 	note: following 2 must be after floating elements are converted into blocks.
 	as below matchers detect multiple blocks

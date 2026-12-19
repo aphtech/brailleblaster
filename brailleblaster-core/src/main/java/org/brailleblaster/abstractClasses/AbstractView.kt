@@ -21,11 +21,11 @@ import org.brailleblaster.perspectives.braille.Manager
 import org.brailleblaster.utd.properties.UTDElements
 import org.eclipse.swt.widgets.Composite
 
-abstract class AbstractView
 /** Base constructor for views
  * @param manager : manager for relaying information to models
  * @param parent parent widget
- */(
+ */
+abstract class AbstractView(
     protected var manager: Manager, @JvmField
     protected var parent: Composite
 ) {

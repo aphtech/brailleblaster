@@ -121,6 +121,9 @@ class FirstRunWizard(private val pageSuppliers: List<Supplier<IWizardPage>>) : W
     }
 }
 
+fun isLicenseAccepted(userSettings: PropertyFileManager = BBIni.propertyFileManager): Boolean =
+    userSettings.getProperty(LICENSE_ACCEPTED_SETTING, "") == CURRENT_LICENSE_ID
+
 fun runFirstRunWizard(
     shell: Shell? = null,
     userSettings: PropertyFileManager = BBIni.propertyFileManager,
@@ -128,8 +131,7 @@ fun runFirstRunWizard(
 ): Boolean {
     val wizardPages = mutableListOf<Supplier<IWizardPage>>()
     val usageTracking = userSettings.getProperty(USAGE_TRACKING_SETTING)
-    val licenseAccepted = userSettings.getProperty(LICENSE_ACCEPTED_SETTING, "")
-    if (licenseAccepted != CURRENT_LICENSE_ID) {
+    if (!isLicenseAccepted(userSettings)) {
         wizardPages.add { LicencePage() }
     }
     if (usageTracking == null) {

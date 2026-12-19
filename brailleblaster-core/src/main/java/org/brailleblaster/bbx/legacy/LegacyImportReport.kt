@@ -13,20 +13,18 @@
  * You should have received a copy of the GNU General Public License along
  * with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-package org.brailleblaster.tools
+package org.brailleblaster.bbx.legacy
 
-import org.brailleblaster.perspectives.mvc.menu.BBSelectionData
-import org.brailleblaster.perspectives.mvc.menu.TopMenu
-import org.brailleblaster.search.SearchConstants
-import org.eclipse.swt.SWT
-
-object RepeatSearchTool : MenuTool {
-    override val topMenu = TopMenu.EDIT
-    override val title = SearchConstants.REPEAT_SEARCH
-    override val accelerator = SWT.F3
-    override val enableListener = null
-    override val sharedItem = null
-    override fun onRun(bbData: BBSelectionData) {
-        bbData.manager.repeatLastSearch()
-    }
-}
+/**
+ * Result of bringing an older BrailleBlaster document up to the current format.
+ *
+ * @param release the BrailleBlaster release line the file came from, e.g. "1.x"
+ * @param sourceVersion the format version found in the file
+ * @param fallbacks one human readable entry per item that could not be converted exactly and was
+ * put into the document as a Body Text block instead
+ */
+data class LegacyImportReport(
+    val release: String,
+    val sourceVersion: String,
+    val fallbacks: List<String>
+)

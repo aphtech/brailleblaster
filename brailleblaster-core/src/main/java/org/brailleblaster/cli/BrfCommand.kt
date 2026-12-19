@@ -33,7 +33,7 @@ class BrfCommand : BaseBrailleExportCommand(), Exporter {
     @CommandLine.Parameters(paramLabel = "<output-file>", description = ["File name of the output BRF"])
     lateinit var outputFile: Path
     override fun call(): Int {
-        return Main.start(inputFile, brailleProfile = brailleProfile) {
+        return Main.start(inputFile, brailleProfile = brailleProfile, headless = true) {
             try {
                 val manager = it.currentManager
                 if (manager != null && !manager.isDefaultFile) {

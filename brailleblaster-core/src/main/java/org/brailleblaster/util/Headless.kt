@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 American Printing House for the Blind
+ * Copyright (C) 2025 American Printing House for the Blind
  *
  * This program is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -13,6 +13,16 @@
  * You should have received a copy of the GNU General Public License along
  * with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-package org.brailleblaster.metadata
+package org.brailleblaster.util
 
-data class Metadata(val format: Format = Format(), val identifier: Identifier = Identifier(), val date: Date = Date(), val title: Title = Title("-"), val creator: Creator = Creator("-"), val language: Language = Language("en-Brai"))
+/**
+ * True while a command line export runs. The document is still opened through
+ * [org.brailleblaster.wordprocessor.WPManager] so it is translated and formatted exactly as in the
+ * editor, but no window or dialog is shown: messages are logged and printed instead, and any
+ * question that would need an answer takes the choice that leaves the user's files untouched.
+ */
+object Headless {
+    @Volatile
+    @JvmStatic
+    var active: Boolean = false
+}

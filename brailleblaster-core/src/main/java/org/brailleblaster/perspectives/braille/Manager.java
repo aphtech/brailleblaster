@@ -53,7 +53,6 @@ import org.brailleblaster.perspectives.mvc.events.XMLCaretEvent;
 import org.brailleblaster.perspectives.mvc.modules.misc.*;
 import org.brailleblaster.printers.PrintPreview;
 import org.brailleblaster.printers.PrintersManager;
-import org.brailleblaster.search.SearchDialog;
 import org.brailleblaster.settings.UTDManager;
 import org.brailleblaster.settings.ui.BrailleSettingsDialog;
 import org.brailleblaster.settings.ui.EmbosserSettingsTab;
@@ -69,6 +68,8 @@ import org.brailleblaster.utd.properties.UTDElements;
 import org.brailleblaster.utd.utils.TableUtils;
 import org.brailleblaster.utd.utils.UTDHelper;
 import org.brailleblaster.util.*;
+import org.brailleblaster.util.ui.BbzPackageNotice;
+import org.brailleblaster.util.ui.LegacyImportNotice;
 import org.brailleblaster.utils.swt.EasySWT;
 import org.brailleblaster.wordprocessor.BBStatusBar;
 import org.brailleblaster.wordprocessor.FontManager;
@@ -342,16 +343,14 @@ public class Manager extends Controller {
         String newName = Optional.ofNullable(archiver2.getNewPath()).orElse(file).getFileName().toString();
         setTabTitle(newName);
         lineUpViews();
+        // Only shows anything for files converted from an older BrailleBlaster release
+        LegacyImportNotice.showIfConverted(getWpManager().getShell(), archiver2);
+        BbzPackageNotice.showIfUnreadable(getWpManager().getShell(), archiver2);
     }
 
     private void initializeDocumentTab() {
         viewManager.setTabList();
         getWpManager().getShell().layout();
-    }
-
-    public void repeatLastSearch() {
-        SearchDialog search = Objects.requireNonNull(simpleManager.getModule(SearchDialog.class));
-        search.repeatLastSearch();
     }
 
     public boolean isTableSelected() {
@@ -431,13 +430,14 @@ public class Manager extends Controller {
         boolean cancel = false;
         // Issue #4321: Prompt user if they deleted the origional file
         if (!BBIni.getDebugging() && (isDocumentEdited() || !Files.exists(getArchiver().getPath()))) {
-            YesNoChoice ync = new YesNoChoice(localeHandler.get("hasChanged"), true);
+            // A command line export never saves over the file it read
+            int choice = Headless.getActive() ? SWT.NO : new YesNoChoice(localeHandler.get("hasChanged"), true).getResult();
 
-            if (ync.getResult() == SWT.YES) {
+            if (choice == SWT.YES) {
                 cancel = !FileModule.Companion.fileSave(this);
                 // myArchiverRecoverThread.removeFile(pathToRemove);
                 pressNo = false;
-            } else if (ync.getResult() == SWT.CANCEL) {
+            } else if (choice == SWT.CANCEL) {
                 cancel = true;
                 pressNo = false;
             }
@@ -454,7 +454,9 @@ public class Manager extends Controller {
         if (!cancel) {
             closeThreads();
 
-            viewManager.saveScreenProperties();
+            if (!Headless.getActive()) {
+                viewManager.saveScreenProperties();
+            }
             // remove listener before you build toolbar again
             if (getWpManager().getCurrentPerspective().getKeyListener() != null) {
                 text.getView().removeVerifyKeyListener(getWpManager().getCurrentPerspective().getKeyListener());
@@ -658,7 +660,10 @@ public class Manager extends Controller {
     public void waitForFormatting(boolean updateMapList) {
         logger.debug("Enter waitForFormatting. Busy? {}", reformatter.busy);
         try {
-            if (reformatter.busy) {
+            if (reformatter.busy && Headless.getActive()) {
+                finishFormattingLatch.await();
+                finishFormattingLatch = new CountDownLatch(1);
+            } else if (reformatter.busy) {
                 text.removeFocusListener();
                 Shell working = new Shell(Display.getCurrent(), SWT.TITLE | SWT.BORDER | SWT.ON_TOP);
                 working.setLayout(new GridLayout(1, false));
@@ -1024,7 +1029,7 @@ public class Manager extends Controller {
 
     private void initializeReformattingCallback(Element startingNewPage) {
         int maxPages = calculateReformattingPages(startingNewPage) + 1;
-        Consumer<Integer> onComplete = (i) -> {
+        Consumer<Integer> onComplete = (_) -> {
             rebuiltSectionMapLatch = new CountDownLatch(1);
             rebuiltSectionLatch.countDown();
             try {
@@ -1655,7 +1660,7 @@ public class Manager extends Controller {
     }
 
     @Override
-    public void reuseTab(String file) {
+    public void reuseTab(@NonNull String file) {
         closeUntitledTab();
         openDocument(Paths.get(file));
         if (docCount > 0)

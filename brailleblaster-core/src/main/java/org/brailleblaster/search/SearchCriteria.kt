@@ -205,6 +205,24 @@ class SearchCriteria {
         return replaceHasEmphasis() || replaceHasStyle() || replaceHasContainer()
     }
 
+    /**
+     * A snapshot of these settings, so later edits in the dialog do not change it.
+     * Formatting entries are never changed once made, so copying the lists is enough.
+     */
+    fun copy(): SearchCriteria = SearchCriteria().also { c ->
+        c.isFindCaseSensitive = isFindCaseSensitive
+        c.isWholeWord = isWholeWord
+        c.isSearchForward = isSearchForward
+        c.findString = findString
+        c.replaceString = replaceString
+        c.findContainerFormatting += findContainerFormatting
+        c.replaceContainerFormatting += replaceContainerFormatting
+        c.findStyleFormatting += findStyleFormatting
+        c.findEmphasisFormatting += findEmphasisFormatting
+        c.replaceStyleFormatting = replaceStyleFormatting
+        c.replaceEmphasisFormatting += replaceEmphasisFormatting
+    }
+
     fun reset() {
         findStyleFormatting.clear()
         findEmphasisFormatting.clear()

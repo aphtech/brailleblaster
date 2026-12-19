@@ -29,20 +29,31 @@ object SavedSearches {
     @JvmField
     var lastSettings: SearchCriteria? = null
 
+    /**
+     * A copy of the settings of the last find that found something. F3 and Shift+F3
+     * repeat it; null until a find succeeds.
+     */
+    @JvmStatic
+    var lastFind: SearchCriteria? = null
+        private set
+
     @JvmStatic
     fun addToMemory(click: Click) {
         memory.add(click)
-        click.settings.findString?.let { findString ->
-            if (!findSavedSearches.contains(findString)) {
-                findSavedSearches.add(findString)
-            }
-        }
-        click.settings.replaceString?.let { replaceString ->
-            if (!replaceSavedSearches.contains(replaceString)) {
-                replaceSavedSearches.add(replaceString)
-            }
-        }
-        lastSettings = click.settings
+        remember(click.settings)
+    }
+
+    /** Record a successful find, so F3 / Shift+F3 can repeat it. */
+    @JvmStatic
+    fun recordFind(criteria: SearchCriteria) {
+        lastFind = criteria.copy()
+        remember(criteria)
+    }
+
+    private fun remember(criteria: SearchCriteria) {
+        criteria.findString?.let { if (it !in findSavedSearches) findSavedSearches.add(it) }
+        criteria.replaceString?.let { if (it !in replaceSavedSearches) replaceSavedSearches.add(it) }
+        lastSettings = criteria
     }
 
     @JvmStatic
@@ -57,5 +68,15 @@ object SavedSearches {
     @JvmStatic
     fun replaceSize(): Int {
         return replaceSavedSearches.size
+    }
+
+    /** Forget every search. The state is global, so tests use this to start clean. */
+    @JvmStatic
+    fun clear() {
+        findSavedSearches.clear()
+        replaceSavedSearches.clear()
+        memory.clear()
+        lastSettings = null
+        lastFind = null
     }
 }
