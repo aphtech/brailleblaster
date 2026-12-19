@@ -65,8 +65,6 @@ child.project.url.inherit.append.path="false">
         <activation.version>1.1</activation.version>
         <swt.platform>win32.win32.x86_64</swt.platform>
         <swt.version>3.132.0</swt.version>
-        <hamcrest.version>3.0</hamcrest.version>
-        <testng.version>7.12.0</testng.version>
         <xercesimpl.version>2.12.2</xercesimpl.version>
         <xmlapis.version>2.0.2</xmlapis.version>
         <requiremaven.version>3.9.0</requiremaven.version>
@@ -422,7 +420,7 @@ child.project.url.inherit.append.path="false">
             <dependency>
                 <groupId>org.hamcrest</groupId>
                 <artifactId>hamcrest</artifactId>
-                <version>${hamcrest.version}</version>
+                <version>3.0</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
@@ -455,13 +453,8 @@ child.project.url.inherit.append.path="false">
             <dependency>
                 <groupId>org.testng</groupId>
                 <artifactId>testng</artifactId>
-                <version>${testng.version}</version>
+                <version>7.12.0</version>
                 <scope>test</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.hamcrest</groupId>
-                <artifactId>hamcrest-core</artifactId>
-                <version>${hamcrest.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.xmlunit</groupId>
