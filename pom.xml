@@ -64,7 +64,7 @@ child.project.url.inherit.append.path="false">
         <jaxbruntime.version>4.0.10</jaxbruntime.version>
         <activation.version>1.1</activation.version>
         <swt.platform>win32.win32.x86_64</swt.platform>
-        <swt.version>3.135.0</swt.version>
+        <swt.version>3.136.0</swt.version>
         <hamcrest.version>3.0</hamcrest.version>
         <testng.version>7.12.0</testng.version>
         <xercesimpl.version>2.12.2</xercesimpl.version>
@@ -234,12 +234,12 @@ child.project.url.inherit.append.path="false">
             <dependency>
                 <groupId>org.eclipse.platform</groupId>
                 <artifactId>org.eclipse.swt.svg</artifactId>
-                <version>3.133.100</version>
+                <version>3.133.200</version>
             </dependency>
             <dependency>
                 <groupId>org.eclipse.platform</groupId>
                 <artifactId>org.eclipse.jface</artifactId>
-                <version>3.40.0</version>
+                <version>3.41.0</version>
             </dependency>
             <dependency>
                 <groupId>org.apache.commons</groupId>
